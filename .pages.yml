@@ -1,0 +1,52 @@
+# Settings for the edit form at app.pagescms.org. It edits content.json.
+settings:
+  content:
+    merge: true
+content:
+  - name: site
+    label: Site wording
+    type: file
+    path: content.json
+    fields:
+      - name: home
+        label: Home page
+        type: object
+        fields:
+          - { name: intro, label: Intro, type: rich-text, options: { format: html, media: false } }
+          - { name: heading, label: Heading above your projects, type: string }
+          - { name: stumble, label: Stumble button, type: string }
+          - { name: banner, label: Striped banner, type: string, description: Leave blank to hide it. }
+      - name: friends
+        label: Friends page
+        type: object
+        fields:
+          - { name: heading, label: Page name, type: string }
+          - { name: intro, label: Intro, type: rich-text, options: { format: html, media: false } }
+          - { name: empty, label: Shown while the list is empty, type: string }
+      - name: projects
+        label: Projects
+        type: object
+        list:
+          collapsible:
+            collapsed: true
+            summary: "{title}"
+        fields:
+          - { name: title, label: Title, type: string, required: true }
+          - { name: by, label: Made by, type: string }
+          - { name: blurb, label: Blurb, type: text }
+          - { name: mine, label: Show on home page, type: boolean, default: false, description: Off puts it on the friends page. }
+          - name: id
+            label: Folder name
+            type: string
+            required: true
+            description: The folder inside projects/ that holds it. Changing this breaks the project.
+            pattern:
+              regex: "^[a-z0-9-]+$"
+              message: Lowercase letters, numbers and dashes only
+          - name: link
+            label: Outside link
+            type: string
+            description: Only for projects that aren't copied here. The stumble button skips these.
+            pattern:
+              regex: "^(https?://.+)?$"
+              message: Needs to start with https://

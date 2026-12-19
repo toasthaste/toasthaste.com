@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="31" viewBox="0 0 88 31" shape-rendering="crispEdges">
+  <rect width="88" height="31" fill="#1d2b4f"/>
+  <path d="M0 0h88v2H2v29H0z" fill="#9fb4e8"/>
+  <path d="M88 31H0v-2h86V0h2z" fill="#0c1430"/>
+  <path d="M10 8h3v5h5v3h-5v5h-3v-5H5v-3h5z" fill="#ffe66b"/>
+  <text x="52" y="19" font-family="Verdana, Geneva, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#fff" shape-rendering="auto">toasthaste</text>
+</svg>

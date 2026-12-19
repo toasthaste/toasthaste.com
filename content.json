@@ -1,0 +1,29 @@
+{
+  "home": {
+    "intro": "<p>[intro text]</p>",
+    "heading": "my stuff",
+    "stumble": "stumble!",
+    "banner": "under construction"
+  },
+  "friends": {
+    "heading": "friends' stuff",
+    "intro": "<p>[intro text]</p>",
+    "empty": "[empty]"
+  },
+  "projects": [
+    {
+      "title": "My Animals",
+      "by": "toasthaste",
+      "blurb": "[blurb]",
+      "mine": true,
+      "id": "my-animals"
+    },
+    {
+      "title": "Baru's Wheel Log",
+      "by": "toasthaste",
+      "blurb": "[blurb]",
+      "mine": true,
+      "id": "barus-wheel-log"
+    }
+  ]
+}
