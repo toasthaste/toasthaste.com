@@ -32,7 +32,7 @@ function show() {
   }
   deck = deck.filter(d => d.id !== p.id);
   const page = "projects/" + p.id + "/index.html";
-  document.title = p.title + " - toasthaste.com";
+  document.title = p.title + " - toasthaste.net";
   $("title").textContent = p.title;
   $("by").textContent = p.by ? "by " + p.by : "";
   $("full").href = page;
