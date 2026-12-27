@@ -1,5 +1,7 @@
 {
   "home": {
+    "title": "toasthaste.net",
+    "name": "home",
     "intro": "<p>welcome to #mywebsite</p>",
     "heading": "my stuff",
     "stumble": "stumble!",

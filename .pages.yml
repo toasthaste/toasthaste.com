@@ -12,6 +12,8 @@ content:
         label: Home page
         type: object
         fields:
+          - { name: title, label: Site name, type: string }
+          - { name: name, label: Home link, type: string }
           - { name: intro, label: Intro, type: rich-text, options: { format: html, media: false } }
           - { name: heading, label: Heading above your projects, type: string }
           - { name: stumble, label: Stumble button, type: string }

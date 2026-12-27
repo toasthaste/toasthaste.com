@@ -76,6 +76,10 @@ hr { border: 0; border-top: 4px double var(--quiet); margin: 16px 0; }
 .piece img, .piece canvas { display: block; }
 .piece.box { max-width: none; margin: 0; padding: 0; }
 .piece.image, .piece.drawing, .piece.box { pointer-events: none; }   /* decorations never block a link underneath */
+.piece.image a { pointer-events: auto; }
+.piece .words { display: block; white-space: pre; }
+.piece.wraps .words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.piece .tinted a, .piece .tinted a:visited { color: inherit; }   /* a color picked for some text goes for the links in it too */
 
 /* The stumble page: the bar on top, the project filling everything below it. */
 body.stumble { padding: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }

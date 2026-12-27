@@ -6,9 +6,42 @@
      sx, sy    how much it's stretched (minus means flipped)
      rot       how far it's turned, in degrees
      opacity   0 to 1, left out when it's 1
-     kind      box, page (a copy of the matching data-part in index.html), image, or drawing */
+     kind      box, page (a copy of the matching data-part in index.html), text, image, or drawing
+     style     for words: font, size, color, bold, italic, align. Only what's different from usual.
+     link      for text and images: where a click goes
+     wrap      for text: how wide it gets before going to the next line. Without it, lines only break where Enter was pressed. */
 
 import { drawStroke } from "./ink.js?v=3";
+
+// Only simple formatting and safe links get through, whatever was typed or pasted.
+const FINE = new Set(["B", "STRONG", "I", "EM", "U", "S", "BR", "A", "P", "UL", "OL", "LI", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "CODE"]);
+export const safeLink = url => /^(https?:\/\/|mailto:)\S+$/i.test(url) || /^[a-z0-9-]+\.html(#[\w-]*)?$/i.test(url);
+export function clean(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const el of [...doc.body.querySelectorAll("*")].reverse()) {
+    if (!FINE.has(el.tagName)) { /^(SCRIPT|STYLE)$/.test(el.tagName) ? el.remove() : el.replaceWith(...el.childNodes); continue; }
+    const href = el.getAttribute("href"); for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    if (el.tagName === "A") safeLink(href || "") ? el.setAttribute("href", href) : el.replaceWith(...el.childNodes);
+  }
+  return doc.body.innerHTML;
+}
+
+// The parts of a piece that hold words, which is what a style applies to.
+export function wordsIn(el, it) {
+  const root = el.firstElementChild;
+  if (it.kind === "text") return [root];
+  if (it.kind !== "page" || !root || it.part === "line" || it.part === "badge") return [];
+  if (it.part.startsWith("project:")) return [...root.querySelectorAll("a, p")];
+  return [it.part === "banner" ? root.querySelector("span") : root];
+}
+function dress(el, it) {
+  const s = it.style || {};
+  for (const t of wordsIn(el, it)) {
+    const small = t.tagName === "P" && it.part?.startsWith("project:");   // a blurb stays a bit smaller than its title
+    Object.assign(t.style, { fontFamily: s.font || "", fontSize: s.size ? s.size * (small ? .9 : 1) + "px" : "", color: s.color || "", fontWeight: s.bold === undefined ? "" : s.bold ? "bold" : "normal", fontStyle: s.italic === undefined ? "" : s.italic ? "italic" : "normal", textAlign: s.align || "" });
+    t.classList.toggle("tinted", !!s.color);
+  }
+}
 
 export function build(it) {
   const el = document.createElement("div");
@@ -23,7 +56,12 @@ export function build(it) {
   if (it.kind === "image") {
     const img = new Image(it.w, it.h);
     img.src = it.src; img.alt = it.alt || "";
-    el.append(img);
+    if (it.link && safeLink(it.link)) { const a = document.createElement("a"); a.href = it.link; a.append(img); el.append(a); } else el.append(img);
+  }
+  if (it.kind === "text") {
+    const words = document.createElement(it.link && safeLink(it.link) ? "a" : "div");
+    words.className = "words"; words.innerHTML = clean(it.html); if (words.tagName === "A") words.href = it.link;
+    el.append(words);
   }
   if (it.kind === "drawing") el.append(document.createElement("canvas"));
   return el;
@@ -33,6 +71,8 @@ const setWidth = it => it.kind === "box" || it.kind === "drawing" || it.part ===
 
 export function place(el, it) {
   if (setWidth(it)) el.style.width = it.w + "px";
+  if (it.kind === "text") { el.style.width = it.wrap ? it.wrap + "px" : ""; el.classList.toggle("wraps", !!it.wrap); }
+  dress(el, it);
   if (it.kind === "box" || it.kind === "drawing") el.style.height = it.h + "px";
   el.style.left = it.cx + "px";
   el.style.top = it.cy + "px";

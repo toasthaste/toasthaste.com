@@ -3,7 +3,7 @@
 
 import "./lists.js?v=2";
 import { projects } from "./content.js";
-import { build, place, paint, reach, fit } from "./pieces.js?v=3";
+import { build, place, paint, reach, fit } from "./pieces.js?v=4";
 
 const free = document.getElementById("free");
 const placed = [];   // { it, el }
