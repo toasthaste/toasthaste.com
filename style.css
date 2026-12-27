@@ -11,8 +11,9 @@
   --face: #d4d4dc;       /* buttons and the stumble bar */
   --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' shape-rendering='crispEdges'%3E%3Cpath d='M12 8h4v4h4v4h-4v4h-4v-4H8v-4h4zM46 42h2v2h2v2h-2v2h-2v-2h-2v-2h2z' fill='%23c3d3f0'/%3E%3C/svg%3E");
 }
+.day { color-scheme: light; }   /* the home page is always in its day colors, so designs look the way they were made */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.day) {
     --sky: #0e1430;
     --box: #1a1e36;
     --text: #e9e9f4;
