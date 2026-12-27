@@ -20,6 +20,7 @@ for (const ul of document.querySelectorAll("[data-list]")) {
     blurb.textContent = p.blurb || "";
 
     const li = document.createElement("li");
+    li.dataset.part = "project:" + p.id;   // so the free arrangement can find it
     li.append(a, by, blurb);
     ul.append(li);
   }
