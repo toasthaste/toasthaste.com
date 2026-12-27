@@ -6,10 +6,15 @@
      sx, sy    how much it's stretched (minus means flipped)
      rot       how far it's turned, in degrees
      opacity   0 to 1, left out when it's 1
-     kind      box, page (a copy of the matching data-part in index.html), text, image, or drawing
-     style     for words: font, size, color, bold, italic, align. Only what's different from usual.
-     link      for text and images: where a click goes
-     wrap      for text: how wide it gets before going to the next line. Without it, lines only break where Enter was pressed. */
+     kind      text, box, line, image, or drawing
+     html      the words in a text or box
+     as        for text: h1 or h2, a heading. For a box: button or banner.
+     link      where a click goes
+     wrap      for text: how wide it gets before going to the next line. Without it, lines only break where Enter was pressed.
+     auto      for a box: it's as big as its words, until someone resizes it
+     style     only what's different from usual.
+               words:      font, size, color, bold, italic, align
+               everything: fill, border { w, line, color }, round (corners), shadow { d, blur, color }, pad (space inside), valign */
 
 import { drawStroke } from "./ink.js?v=3";
 
@@ -26,63 +31,69 @@ export function clean(html) {
   return doc.body.innerHTML;
 }
 
-// The parts of a piece that hold words, which is what a style applies to.
-export function wordsIn(el, it) {
-  const root = el.firstElementChild;
-  if (it.kind === "text") return [root];
-  if (it.kind !== "page" || !root || it.part === "line" || it.part === "badge") return [];
-  if (it.part.startsWith("project:")) return [...root.querySelectorAll("a, p")];
-  return [it.part === "banner" ? root.querySelector("span") : root];
-}
-function dress(el, it) {
-  const s = it.style || {};
-  for (const t of wordsIn(el, it)) {
-    const small = t.tagName === "P" && it.part?.startsWith("project:");   // a blurb stays a bit smaller than its title
-    Object.assign(t.style, { fontFamily: s.font || "", fontSize: s.size ? s.size * (small ? .9 : 1) + "px" : "", color: s.color || "", fontWeight: s.bold === undefined ? "" : s.bold ? "bold" : "normal", fontStyle: s.italic === undefined ? "" : s.italic ? "italic" : "normal", textAlign: s.align || "" });
-    t.classList.toggle("tinted", !!s.color);
-  }
-}
+export const wordsIn = el => el.querySelector(".words");   // what the words' style applies to
+export const lookIn = el => el.querySelector(".look");     // what the fill, border and so on apply to
+
+const tag = (name, ...classes) => { const e = document.createElement(name); e.classList.add(...classes); return e; };
+const LOOKS = { button: "button", banner: "construction" };
 
 export function build(it) {
-  const el = document.createElement("div");
-  el.className = "piece " + it.kind;
-  if (it.kind === "page") {
-    const part = document.querySelector(`#plain [data-part="${CSS.escape(it.part)}"]`);
-    if (!part || part.hidden) return null;   // left blank in the edit form, or removed
-    const copy = part.cloneNode(true);
-    if (copy.tagName === "LI") { const ul = document.createElement("ul"); ul.className = "projects"; ul.append(copy); el.append(ul); }
-    else el.append(copy);
-  }
-  if (it.kind === "image") {
-    const img = new Image(it.w, it.h);
-    img.src = it.src; img.alt = it.alt || "";
-    if (it.link && safeLink(it.link)) { const a = document.createElement("a"); a.href = it.link; a.append(img); el.append(a); } else el.append(img);
-  }
+  const el = tag("div", "piece", "is-" + it.kind), to = it.link && safeLink(it.link) ? it.link : null;
   if (it.kind === "text") {
-    const words = document.createElement(it.link && safeLink(it.link) ? "a" : "div");
-    words.className = "words"; words.innerHTML = clean(it.html); if (words.tagName === "A") words.href = it.link;
-    el.append(words);
+    const heading = /^h[12]$/.test(it.as) && it.as, words = tag(to ? "a" : heading || "div", "words");
+    words.innerHTML = clean(it.html || "");
+    if (to && heading) { const h = tag(heading, "look"); h.append(words); el.append(h); } else { words.classList.add("look"); el.append(words); }
   }
-  if (it.kind === "drawing") el.append(document.createElement("canvas"));
+  if (it.kind === "box") {
+    const look = tag(to ? "a" : "div", "look", LOOKS[it.as] || "slab"), words = tag("div", "words");
+    words.innerHTML = clean(it.html || ""); look.append(words); el.append(look);
+    el.classList.toggle("has-words", !!it.html);
+  }
+  if (it.kind === "line") el.append(tag("hr", "look"));
+  if (it.kind === "image") {
+    const img = tag("img", "look");
+    img.width = it.w; img.height = it.h; img.alt = it.alt || ""; img.src = it.src;
+    if (to) { const a = tag("a", "holds"); a.append(img); el.append(a); } else el.append(img);
+  }
+  if (it.kind === "drawing") el.append(tag("canvas", "look"));
+  const a = to && el.querySelector("a.words, a.look, a.holds"); if (a) a.href = to;
   return el;
 }
 
-const setWidth = it => it.kind === "box" || it.kind === "drawing" || it.part === "line" || it.part === "banner";   // the rest are as wide as what's in them
+function dress(el, it) {
+  const s = it.style || {}, words = wordsIn(el), look = lookIn(el), b = s.border;
+  if (words) {
+    Object.assign(words.style, { fontFamily: s.font || "", fontSize: s.size ? s.size + "px" : "", color: s.color || "", fontWeight: s.bold === undefined ? "" : s.bold ? "bold" : "normal", fontStyle: s.italic === undefined ? "" : s.italic ? "italic" : "normal", textAlign: s.align || "" });
+    words.classList.toggle("tinted", !!s.color);
+  }
+  Object.assign(look.style, {
+    background: s.fill || "", borderRadius: s.round ? s.round + "px" : "", padding: s.pad === undefined ? "" : s.pad + "px",
+    justifyContent: { top: "flex-start", middle: "center", bottom: "flex-end" }[s.valign] || "",
+    filter: s.shadow ? `drop-shadow(${s.shadow.d}px ${s.shadow.d}px ${s.shadow.blur}px ${s.shadow.color})` : "",   // follows the shape, so letters and cut-out pictures get their own shadow
+  });
+  const edge = !b ? "" : b.line === "none" ? "0" : `${b.w}px ${b.line} ${b.color}`;
+  if (it.kind === "image") look.style.outline = edge;   // around the picture, not over it
+  else if (it.kind === "line") look.style.borderTop = edge;
+  else look.style.border = edge;
+}
 
+const px = v => v + "px";
 export function place(el, it) {
-  if (setWidth(it)) el.style.width = it.w + "px";
-  if (it.kind === "text") { el.style.width = it.wrap ? it.wrap + "px" : ""; el.classList.toggle("wraps", !!it.wrap); }
+  if (it.kind === "text") { el.style.width = it.wrap ? px(it.wrap) : ""; el.classList.toggle("wraps", !!it.wrap); }
+  if (it.kind === "box") { el.style.width = it.auto ? "" : px(it.w); lookIn(el).style.minHeight = it.auto ? "" : px(it.h); el.classList.toggle("wraps", !it.auto); }   // too many words make it taller
+  if (it.kind === "line") el.style.width = px(it.w);
+  if (it.kind === "drawing") { el.style.width = px(it.w); el.style.height = px(it.h); }
   dress(el, it);
-  if (it.kind === "box" || it.kind === "drawing") el.style.height = it.h + "px";
-  el.style.left = it.cx + "px";
-  el.style.top = it.cy + "px";
+  el.style.left = px(it.cx);
+  el.style.top = px(it.cy);
   el.style.opacity = it.opacity ?? "";
   el.style.transform = `translate(-50%, -50%) rotate(${it.rot}deg) scale(${it.sx}, ${it.sy})`;
 }
 
 // Draws a drawing onto its canvas, only when something changed. area is the part of the drawing to cover: all of it, unless the editor asks for more room.
 export function paint(it, el, zoom, area = { x: it.ox, y: it.oy, w: it.w, h: it.h }) {
-  const c = el.firstChild, sharp = Math.min((devicePixelRatio || 1) * zoom * Math.max(Math.abs(it.sx), Math.abs(it.sy)), 4096 / Math.max(area.w, area.h));
+  const c = el.firstChild, screen = Math.min(devicePixelRatio || 1, 2);   // sharper than that only fills up a phone's memory
+  const sharp = Math.min(screen * zoom * Math.max(Math.abs(it.sx), Math.abs(it.sy)), 4096 / Math.max(area.w, area.h));
   Object.assign(c.style, { position: "absolute", left: area.x - it.ox + "px", top: area.y - it.oy + "px", width: area.w + "px", height: area.h + "px" });
   const key = [sharp, area.x, area.y, area.w, area.h].join();
   if (c.key === key && c.strokes === it.strokes) return;

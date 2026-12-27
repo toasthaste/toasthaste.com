@@ -9,15 +9,12 @@ content:
     path: content.json
     fields:
       - name: home
-        label: Home page
+        label: Menu on the friends and stumble pages
         type: object
         fields:
           - { name: title, label: Site name, type: string }
           - { name: name, label: Home link, type: string }
-          - { name: intro, label: Intro, type: rich-text, options: { format: html, media: false } }
-          - { name: heading, label: Heading above your projects, type: string }
-          - { name: stumble, label: Stumble button, type: string }
-          - { name: banner, label: Striped banner, type: string, description: Leave blank to hide it. }
+          - { name: stumble, label: Stumble link, type: string }
       - name: friends
         label: Friends page
         type: object
@@ -36,7 +33,7 @@ content:
           - { name: title, label: Title, type: string, required: true }
           - { name: by, label: Made by, type: string }
           - { name: blurb, label: Blurb, type: text }
-          - { name: mine, label: Show on home page, type: boolean, default: false, description: Off puts it on the friends page. }
+          - { name: mine, label: Made by you, type: boolean, default: false, description: Off puts it on the friends page. }
           - name: id
             label: Folder name
             type: string

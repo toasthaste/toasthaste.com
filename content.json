@@ -2,10 +2,7 @@
   "home": {
     "title": "toasthaste.net",
     "name": "home",
-    "intro": "<p>welcome to #mywebsite</p>",
-    "heading": "my stuff",
-    "stumble": "stumble!",
-    "banner": "under construction"
+    "stumble": "stumble!"
   },
   "friends": {
     "heading": "friends' stuff",

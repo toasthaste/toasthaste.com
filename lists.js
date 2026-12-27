@@ -1,5 +1,4 @@
-/* Fills in the project lists on the home and friends pages.
-   <ul data-list="mine"> gets yours, <ul data-list="friends"> gets everyone else's. */
+/* Fills in the project list on the friends page. <ul data-list="mine"> would get yours, <ul data-list="friends"> gets everyone else's. */
 
 import { projects } from "./content.js";
 
@@ -20,7 +19,6 @@ for (const ul of document.querySelectorAll("[data-list]")) {
     blurb.textContent = p.blurb || "";
 
     const li = document.createElement("li");
-    li.dataset.part = "project:" + p.id;   // so the free arrangement can find it
     li.append(a, by, blurb);
     ul.append(li);
   }
