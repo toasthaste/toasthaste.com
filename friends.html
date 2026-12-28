@@ -1,27 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="day">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>friends' stuff - toasthaste.net</title>
+<!-- A set width: phones show the whole design, zoomed out, and people pinch to zoom in. -->
+<meta name="viewport" content="width=1200">
+<title>friends&#x27; stuff - toasthaste.net</title>
+<meta property="og:title" content="friends&#x27; stuff - toasthaste.net">
+<meta property="og:url" content="https://toasthaste.net/friends.html">
+<meta property="og:type" content="website">
 <link rel="stylesheet" href="style.css?v=6">
 </head>
-<body>
-<div class="box">
-  <header>
-    <h1 data-text="home.title">toasthaste.net</h1>
-    <nav><a href="index.html" data-text="home.name">home</a> | <b data-text="friends.heading"></b> | <a href="stumble.html" data-text="home.stumble"></a></nav>
-  </header>
-  <hr>
-  <main>
-    <h2 data-text="friends.heading"></h2>
-    <div data-html="friends.intro"></div>
-    <ul class="projects" data-list="friends"></ul>
-    <p class="empty" data-empty="friends" data-text="friends.empty"></p>
-  </main>
-  <footer><img src="badge.svg" width="88" height="31" alt="toasthaste.net"></footer>
-</div>
+<body class="made" data-page="friends">
+<main class="page"><div id="free"></div></main>
+<p class="box" id="oops" hidden>The page didn't load. Try refreshing.</p>
 <noscript><p class="box">JavaScript required.</p></noscript>
-<script type="module" src="lists.js"></script>
+<script type="module" src="layout.js?v=6"></script>
 </body>
 </html>

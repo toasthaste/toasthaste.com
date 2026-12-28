@@ -1,0 +1,16 @@
+{
+ "items": [
+  {"id":1,"kind":"box","cx":0,"cy":207.05,"w":640,"h":366.1,"sx":1,"sy":1,"rot":0},
+  {"id":2,"kind":"text","as":"h1","cx":0,"cy":75.3,"w":270,"h":51,"sx":1,"sy":1,"rot":0,"html":"toasthaste.net","style":{"align":"center"}},
+  {"id":3,"kind":"text","cx":-93.36,"cy":120.1,"w":40,"h":27,"sx":1,"sy":1,"rot":0,"html":"home","link":"index.html"},
+  {"id":4,"kind":"text","cx":-67.07,"cy":120.1,"w":4,"h":27,"sx":1,"sy":1,"rot":0,"html":"|"},
+  {"id":5,"kind":"text","cx":-11.51,"cy":120.1,"w":99,"h":27,"sx":1,"sy":1,"rot":0,"html":"<b>friends&#x27; stuff</b>"},
+  {"id":6,"kind":"text","cx":44.05,"cy":120.1,"w":4,"h":27,"sx":1,"sy":1,"rot":0,"html":"|"},
+  {"id":7,"kind":"text","cx":81.84,"cy":120.1,"w":63,"h":27,"sx":1,"sy":1,"rot":0,"html":"stumble!","link":"stumble.html"},
+  {"id":8,"kind":"line","cx":0,"cy":151.6,"w":580,"h":4,"sx":1,"sy":1,"rot":0},
+  {"id":9,"kind":"text","as":"h2","cx":-224.32,"cy":199.6,"w":132,"h":36,"sx":1,"sy":1,"rot":0,"html":"friends&#x27; stuff"},
+  {"id":10,"kind":"text","cx":0,"cy":249.1,"w":580,"h":27,"sx":1,"sy":1,"rot":0,"html":"<p>[intro text]</p>","wrap":580},
+  {"id":11,"kind":"text","cx":-261.51,"cy":294.1,"w":57,"h":27,"sx":1,"sy":1,"rot":0,"html":"[empty]","style":{"color":"#5a5a6b"}},
+  {"id":12,"kind":"image","src":"badge.svg","cx":0,"cy":341.1,"w":88,"h":31,"sx":1,"sy":1,"rot":0}
+ ]
+}

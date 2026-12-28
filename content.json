@@ -1,13 +1,6 @@
 {
   "home": {
-    "title": "toasthaste.net",
-    "name": "home",
-    "stumble": "stumble!"
-  },
-  "friends": {
-    "heading": "friends' stuff",
-    "intro": "<p>[intro text]</p>",
-    "empty": "[empty]"
+    "name": "home"
   },
   "projects": [
     {
