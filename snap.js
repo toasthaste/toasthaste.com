@@ -1,0 +1,87 @@
+/* Takes a picture of a layer, or of a whole page, for what bends pixels (goo.js) and for pages that melt into each other (turn.js).
+   The browser draws it, inside an SVG. An SVG like that can't load anything, so the pictures and fonts in it go along as text. */
+
+import { pictureIn, canvasIn, lookIn } from "./pieces.js?v=7";
+import { padOf } from "./moves.js?v=7";
+import { fontFaces } from "./looks.js?v=7";
+import { readMoving } from "./gif.js?v=7";
+
+const texts = new Map(), text = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+export function asText(url) { if (!texts.has(url)) texts.set(url, fetch(url).then(r => r.ok ? r.blob() : Promise.reject()).then(text).catch(() => "")); return texts.get(url); }
+// Puts the files some CSS mentions right in there.
+async function whole(css, base = document.baseURI) {
+  const urls = [...new Set([...css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))\s*\)/g)].map(m => m[1] ?? m[2] ?? m[3]))].filter(u => u && !/^(data:|#|blob:)/.test(u)); if (!urls.length) return css;
+  const got = new Map(await Promise.all(urls.map(async u => [u, await asText(new URL(u, base).href)]))); return css.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))\s*\)/g, (all, a, b, c) => got.has(a ?? b ?? c) ? `url("${got.get(a ?? b ?? c)}")` : all);
+}
+let ours = ""; const base = () => ours ||= [...document.styleSheets].filter(s => /\/style\.css(\?|$)/.test(s.href || "")).flatMap(s => [...s.cssRules].map(r => r.cssText)).join("\n");   // the site's own stylesheet
+// The CSS for the whole page, with only the fonts that are used in there.
+async function pageStyle(used, everything) {
+  const page = document.querySelector("style[data-page]"), own = page?.own || "", all = used + own, mine = fontFaces((page?.fonts || []).filter(f => all.includes(f.name)));
+  return whole(mine + "\n" + (everything ? page.textContent.replace(fontFaces(page.fonts), "") : own));
+}
+const STILL = "* { animation: none !important; transition: none !important; caret-color: transparent !important; }";
+
+/* Draws some elements into a canvas. nodes: copies of them. w, h: how big that is on the page, sharp: how many pixels that gets for each px. */
+async function drawn(nodes, w, h, sharp, css, frame = "") {
+  const W = Math.max(1, Math.round(w * sharp)), H = Math.max(1, Math.round(h * sharp)), S = "http://www.w3.org/2000/svg", svg = document.createElementNS(S, "svg"), style = document.createElementNS(S, "style"), hole = document.createElementNS(S, "foreignObject"), body = document.createElement("body"), page = document.createElement("div");
+  for (const [k, v] of [["width", W], ["height", H], ["viewBox", `0 0 ${w} ${h}`], ["preserveAspectRatio", "none"], ["class", document.documentElement.className]]) svg.setAttribute(k, v); hole.setAttribute("width", w); hole.setAttribute("height", h);
+  style.textContent = css; body.className = "made"; body.style.cssText = "margin:0;padding:0;background:none;position:relative"; page.className = "page"; page.style.cssText = frame || "position:static;overflow:visible;min-height:0;background:none;isolation:auto"; page.append(...nodes); body.append(page); hole.append(body); svg.append(style, hole);
+  const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg)); await img.decode();
+  const c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(img, 0, 0, W, H); return c;
+}
+// Copies an element, with its pictures and drawings right in it. sharp: only for a quick look, at this many pixels for each px. Then pictures get no bigger than that, and what moves is caught where it is right now.
+async function copy(el, sharp = 0) {
+  const c = el.cloneNode(true); if (sharp) freeze(el, c); const from = [...el.querySelectorAll("img, canvas, iframe")], to = [...c.querySelectorAll("img, canvas, iframe")];
+  await Promise.all(from.map(async (a, i) => {
+    const b = to[i]; if (a.tagName === "IFRAME") { const box = document.createElement("div"); box.style.cssText = "width:100%;height:100%;background:#8884"; return b.replaceWith(box); }
+    if (a.tagName === "CANVAS") { if (a.classList.contains("goo") || !a.width || !a.height) return b.remove(); const img = document.createElement("img"); img.style.cssText = a.style.cssText; img.src = a.toDataURL(); return b.replaceWith(img); }
+    b.removeAttribute("loading"); b.src = sharp && small(a, sharp) || await asText(a.currentSrc || a.src);
+  })); return c;
+}
+function freeze(el, copy) {
+  const from = [el, ...el.querySelectorAll("*")], to = [copy, ...copy.querySelectorAll("*")];
+  for (const { effect: f } of el.getAnimations({ subtree: true })) {
+    const i = f?.target && !f.pseudoElement ? from.indexOf(f.target) : -1; if (i < 0) continue; const now = getComputedStyle(f.target);
+    for (const k of new Set(f.getKeyframes().flatMap(Object.keys))) if (!["offset", "computedOffset", "easing", "composite"].includes(k)) to[i].style.setProperty(k.startsWith("--") ? k : k.replace(/[A-Z]/g, c => "-" + c.toLowerCase()), k.startsWith("--") ? now.getPropertyValue(k) : now[k], "important");
+  }
+}
+function small(img, sharp) {
+  const w = img.naturalWidth, h = img.naturalHeight; if (!w || !h || /\.svg(\?|$)/i.test(img.src)) return ""; const r = img.getBoundingClientRect(), k = Math.min(1, Math.max(r.width * sharp / w, r.height * sharp / h, 1 / Math.min(w, h)));
+  const c = document.createElement("canvas"); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); try { const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL("image/webp", .92); } catch { return ""; }
+}
+const PLAIN = ["fill", "fade", "border", "round", "shape", "soft", "pad"], bare = it => !it.css && !PLAIN.some(k => it.style?.[k] !== undefined);
+const DOT = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==";   // one white pixel
+
+/* A layer the way it is by itself: not turned or stretched, and without color settings, shadow and see-through. pad: how much room there is around it.
+   Gives back { pic, x, y, w, h }: the picture, and where it goes, seen from the layer's middle. For a picture that moves also { gif, at, clip }: what's in the file, where that picture goes, and where it can be seen (nothing means all of the layer). */
+export async function snapLayer(el, it, { sharp = 1, pad = padOf(it) } = {}) {
+  const look = lookIn(el), w = look.offsetWidth, h = look.offsetHeight, out = { x: -w / 2 - pad, y: -h / 2 - pad, w: w + 2 * pad, h: h + 2 * pad, wide: w, tall: h }, img = pictureIn(el), other = img && [...look.querySelectorAll("img.swap")].find(b => getComputedStyle(b).opacity > .5), shown = other || img;
+  if (shown) { await shown.decode().catch(() => {}); if (!shown.naturalWidth) return null; const gif = /\.(gif|webp|png)(\?|$)/i.test(shown.src) && await readMoving(shown.src); if (gif) { out.gif = gif; const a = other ? contain(shown, w, h) : { x: img.offsetLeft, y: img.offsetTop, w: img.offsetWidth, h: img.offsetHeight }; out.at = [a.x - w / 2, a.y - h / 2, a.w, a.h]; out.crisp = /pixelated|crisp/.test(getComputedStyle(shown).imageRendering); if (bare(it)) { if (it.crop) out.clip = inBox(out, w, h, pad, sharp); return out; } } }
+  if ((it.kind === "image" && !other || it.kind === "drawing") && bare(it)) {   // nothing but a picture: no need to ask the browser
+    const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = Math.max(1, Math.round(out.w * sharp)); c.height = Math.max(1, Math.round(out.h * sharp)); x.scale(c.width / out.w, c.height / out.h); x.translate(pad, pad); x.beginPath(); x.rect(0, 0, w, h); x.clip(); x.imageSmoothingQuality = "high";
+    const p = img || canvasIn(el); x.drawImage(p, p.offsetLeft, p.offsetTop, p.offsetWidth, p.offsetHeight); out.pic = c; return out;
+  }
+  const own = el.querySelector(":scope > style").textContent, css = [base(), await pageStyle(own + look.innerHTML), await whole(own), STILL].join("\n"), piece = el.cloneNode(false), rims = el.querySelector(":scope > svg")?.cloneNode(true), link = look.closest("a.go"), inner = await copy(look);
+  piece.classList.remove("on", "held", "gooey"); piece.style.cssText = `left:${pad}px;top:${pad}px;opacity:1!important;mix-blend-mode:normal!important;filter:none!important`; const holder = link ? link.cloneNode(false) : piece; if (link) piece.append(holder); if (rims) piece.prepend(rims); holder.append(inner);
+  const take = more => drawn([piece.cloneNode(true)], out.w, out.h, sharp, css + (more || ""));
+  if (out.gif) { for (const p of piece.querySelectorAll(".look > img")) p.src = DOT; out.pic = await take(".look > img { visibility: hidden !important; }"); out.clip = await take(".look { background: none !important; border-color: transparent !important; outline-color: transparent !important; box-shadow: none !important; }"); }
+  else out.pic = await take(); return out;
+}
+function inBox(out, w, h, pad, sharp) { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = Math.max(1, Math.round(out.w * sharp)); c.height = Math.max(1, Math.round(out.h * sharp)); x.scale(c.width / out.w, c.height / out.h); x.fillRect(pad, pad, w, h); return c; }
+const contain = (img, w, h) => { const k = Math.min(w / img.naturalWidth, h / img.naturalHeight), W = img.naturalWidth * k, H = img.naturalHeight * k; return { x: (w - W) / 2, y: (h - H) / 2, w: W, h: H }; };
+
+// Just the background, as big as the window: for water.js, when that's what the paint is made of.
+export async function snapGround(w, h, sharp = 1) { const css = [base(), await pageStyle("", true), STILL, ".page::before { display: none !important; }"].join("\n"); return drawn([], w, h, sharp, css, `position:absolute;left:0;top:0;width:${w}px;height:${h}px;min-height:0`); }
+
+// Fetches what snapPage needs, so it's quick when it matters.
+export function warm(sheet) { for (const img of sheet.querySelectorAll("img")) if (/\.svg(\?|$)/i.test(img.src)) asText(img.src); pageStyle([...sheet.querySelectorAll(".piece > style")].map(s => s.textContent).join("\n") + sheet.textContent, true); }
+
+/* What of a page is on screen right now. sheet: the element with the background. under: gives a picture (as big as the window) that takes the background's place. bare: no background, only the layers. */
+export async function snapPage(sheet, { sharp = 1, under, bare = false } = {}) {
+  const w = document.documentElement.clientWidth, h = innerHeight, box = sheet.getBoundingClientRect(), near = [...sheet.querySelectorAll(".piece")].filter(e => { const r = (e.querySelector(".spot") || e).getBoundingClientRect(); return !e.hidden && r.bottom > -40 && r.top < h + 40 && r.right > -40 && r.left < w + 40; }), free = document.createElement("div"); free.id = "free";
+  const pieces = await Promise.all(near.map(async e => { const c = await copy(e, sharp); c.classList.remove("gooey"); for (const x of c.querySelectorAll(".goo-mark")) x.remove(); return c; })), own = near.map(e => e.querySelector(":scope > style").textContent).join("\n"); free.append(...pieces);
+  const lamp = sheet.querySelector(":scope > .lamp")?.cloneNode(), still = !bare && !under && sheet.classList.contains("still") ? await snapGround(w, h) : null, nodes = [free, ...(lamp ? [lamp] : [])];
+  if (under || still) { const img = document.createElement("img"); img.src = (still || under()).toDataURL("image/jpeg", .95); img.style.cssText = `position:absolute;left:0;top:${-box.top}px;width:${w}px;height:${h}px`; nodes.unshift(img); }
+  const css = [base(), await pageStyle(own + pieces.map(p => p.textContent).join(""), true), STILL, under || still || bare ? ".page { background: none !important; } .page::before { display: none !important; }" : ""].join("\n"), frame = `${sheet.style.cssText};position:absolute;left:0;top:${box.top}px;width:${w}px;height:${box.height}px;min-height:0`;
+  return drawn(nodes, w, h, sharp, css, frame);
+}

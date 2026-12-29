@@ -62,8 +62,12 @@ hr { border: 0; border-top: 4px double var(--quiet); margin: 16px 0; }
 
 /* Pages made in the editor: layers placed freely, from pages/<name>.json. pieces.js makes them. */
 body.made { padding: 0; -webkit-text-size-adjust: 100%; -moz-text-size-adjust: 100%; text-size-adjust: 100%; }   /* otherwise phones make some of the text bigger by themselves */
+.turning { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 2147483000; pointer-events: none; }   /* the page before, on its way out (turn.js) */
+.waiting, .waiting * { cursor: progress !important; }
 .page { position: relative; isolation: isolate; overflow: hidden; overflow: clip; min-height: max(100vh, var(--down, 0px)); background: var(--sky) var(--tile); }
 .page.still::before { content: ""; display: block; position: sticky; top: 0; height: 100vh; margin-bottom: -100vh; background: inherit; }   /* a background that stays put while the page scrolls */
+.water { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100lvh; margin-bottom: -100vh; margin-bottom: -100lvh; pointer-events: none; }   /* watercolor, see water.js */
+.smearing, .smearing * { user-select: none !important; -webkit-user-select: none !important; }
 #free { position: absolute; left: 50%; top: 0; width: 0; }
 .piece { position: absolute; width: max-content; }
 .look { position: relative; }
@@ -93,7 +97,15 @@ body.made { padding: 0; -webkit-text-size-adjust: 100%; -moz-text-size-adjust: 1
 .sideways .words { width: max-content; align-self: flex-start; white-space: pre; }
 .upwards.is-box .look { justify-content: flex-start; }
 .piece:not(.is-text) { pointer-events: none; }   /* decorations never block a link underneath */
-.piece :is(a, iframe), .has-words .words, .piece.reacts, .reacts .look { pointer-events: auto; }
+.piece :is(a, iframe), .has-words .words, .piece.reacts, :is(.reacts, .sets-off) .look { pointer-events: auto; }
+.clicks .look { cursor: pointer; }
+.goo, .goo-mark { position: absolute; pointer-events: none; }   /* see goo.js */
+.goo { display: none; }
+.gooey .goo { display: block; }
+.gooey .look { opacity: 0 !important; }
+.grabs .look { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+:is(.word, .each) { display: inline-block; white-space: pre; text-decoration: inherit; }   /* for movements that go letter by letter */
+.lamp { position: absolute; inset: 0; z-index: 100000; pointer-events: none; }
 
 /* The stumble page: the bar on top, the project filling everything below it. */
 body.stumble { padding: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }

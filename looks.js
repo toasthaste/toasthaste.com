@@ -1,4 +1,4 @@
-/* The lists of what a layer or background can look like, and how each becomes CSS.
+/* The lists of what a layer or background can look like, and how each becomes CSS. How things move is in moves.js.
    The live page, pieces.js and the editor's menus all use these lists, so adding one here adds it everywhere. */
 
 const round = (v, k = 100) => Math.round(v * k) / k;
@@ -17,9 +17,10 @@ export const TUNE = {
 export const tuneCSS = t => Object.entries(TUNE).filter(([k, q]) => t?.[k] !== undefined && t[k] !== q.none).map(([k, q]) => `${q.css}(${t[k]}${q.unit})`).join(" ");
 
 /* ---------- gradients: { how: "line", "round" or "cone", turn, stops: [[color, 0 to 100], ...] } ---------- */
-export function fadeCSS(f) {
-  const stops = f.stops.map(([c, at]) => `${c} ${round(at)}%`).join(", "), turn = f.turn ?? 180;
-  return f.how === "round" ? `radial-gradient(${stops})` : f.how === "cone" ? `conic-gradient(from ${turn}deg, ${stops})` : `linear-gradient(${turn}deg, ${stops})`;
+// follows: it turns or moves along with the mouse, whose place live.js keeps in --mx, --my and --turn.
+export function fadeCSS(f, follows) {
+  const stops = f.stops.map(([c, at]) => `${c} ${round(at)}%`).join(", "), turn = follows ? `var(--turn, ${f.turn ?? 180}deg)` : `${f.turn ?? 180}deg`, at = follows ? "at var(--mx, 50%) var(--my, 40vh)" : "";
+  return f.how === "round" ? `radial-gradient(${at && `circle ${at}, `}${stops})` : f.how === "cone" ? `conic-gradient(from ${turn}${at && " " + at}, ${stops})` : `linear-gradient(${turn}, ${stops})`;
 }
 
 /* ---------- how a layer mixes with what's under it. Krita's names. ---------- */
@@ -80,61 +81,13 @@ export function softMask({ shape, soft, w, h, round: r = 0 }) {
 // thin: for letters. A blur reaches less far around something thin, so they need more of it.
 export const rim = (id, size, color, area, thin) => `<filter id="${id}" filterUnits="userSpaceOnUse" x="${area.x}" y="${area.y}" width="${area.w}" height="${area.h}" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="${round(size / (thin ? 1.45 : 1.65))}"/><feComponentTransfer result="far"><feFuncA type="linear" slope="24" intercept="-1.2"/></feComponentTransfer><feFlood flood-color="${color}"/><feComposite in2="far" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
 
-/* ---------- movement ----------
-   A layer's fx is a list of { do, secs, by, back, way, of, pace, on: "hover", src }, only what's different from usual.
-   keys: what happens over one round. --by is how much. how: the rest of the CSS animation.
-   only "hover": it's a change while the mouse is on the layer, not a movement. */
-export const MOVES = {
-  spin: { label: "Spin", secs: 6, back: true, keys: "to { rotate: 360deg }", how: "linear infinite" },
-  wobble: { label: "Wobble", secs: .8, by: 6, most: 45, unit: "°", keys: "from { rotate: calc(var(--by) * -1deg) } to { rotate: calc(var(--by) * 1deg) }", how: "ease-in-out infinite alternate" },
-  float: { label: "Float up and down", secs: 1.8, by: 14, most: 200, unit: "px", keys: "from { translate: 0 calc(var(--by) * .5px) } to { translate: 0 calc(var(--by) * -.5px) }", how: "ease-in-out infinite alternate" },
-  sway: { label: "Sway side to side", secs: 1.8, by: 20, most: 300, unit: "px", keys: "from { translate: calc(var(--by) * -.5px) 0 } to { translate: calc(var(--by) * .5px) 0 }", how: "ease-in-out infinite alternate" },
-  pulse: { label: "Grow and shrink", secs: .9, by: 12, most: 200, unit: "%", keys: "to { scale: calc(1 + var(--by) / 100) }", how: "ease-in-out infinite alternate" },
-  bounce: { label: "Bounce", secs: .9, by: 40, most: 400, unit: "px", keys: "from, to { translate: 0 0; animation-timing-function: cubic-bezier(.2, .6, .4, 1) } 50% { translate: 0 calc(var(--by) * -1px); animation-timing-function: cubic-bezier(.6, 0, .8, .4) }", how: "infinite" },
-  shake: { label: "Shake", secs: .4, by: 5, most: 60, unit: "px", keys: "0%, 100% { translate: 0 0 } 20% { translate: calc(var(--by) * -1px) calc(var(--by) * .4px) } 40% { translate: calc(var(--by) * .9px) calc(var(--by) * -.6px) } 60% { translate: calc(var(--by) * -.7px) calc(var(--by) * -.4px) } 80% { translate: calc(var(--by) * .8px) calc(var(--by) * .7px) }", how: "linear infinite" },
-  blink: { label: "Blink", secs: 1, least: .7, keys: "50% { opacity: 0 }", how: "steps(1) infinite" },   // never faster than 3 flashes a second
-  rainbow: { label: "Rainbow", secs: 5, least: 1, of: true, keys: "to { filter: hue-rotate(360deg) }", how: "linear infinite" },
-  scroll: { label: "Scrolling text", pace: 90, ways: { left: "To the left", right: "To the right", up: "Upwards" }, for: ["text", "box"] },
-  fly: { label: "Fly across the page", secs: 12, ways: { right: "To the right", left: "To the left" }, keys: "from { translate: var(--from) 0 } to { translate: var(--to) 0 }", how: "linear infinite" },
-  grow: { label: "Grow", by: 15, most: 200, least_by: -90, unit: "%", only: "hover" },
-  see: { label: "Turn see-through", by: 40, most: 100, unit: "%", only: "hover" },
-  appear: { label: "Appear", only: "hover" },
-  swap: { label: "Change to another picture", only: "hover", for: ["image"] },
-};
-const INKS = ["#f03", "#f70", "#dc0", "#0b3", "#07f", "#a2f", "#f03"];
-const inks = what => INKS.map((c, i) => `${round(i * 100 / 6)}% { ${what}: ${c} }`).join(" ");
-const OTHER = {   // the ones that go on the words or the fill
-  ink: inks("color"), fill: inks("background-color"),
-  left: "from { translate: var(--room) 0 } to { translate: -100% 0 }", right: "from { translate: -100% 0 } to { translate: var(--room) 0 }", up: "from { translate: 0 var(--room) } to { translate: 0 -100% }",
-};
-export const KEYFRAMES = [...Object.entries(MOVES).filter(([, m]) => m.keys).map(([k, m]) => [k, m.keys]), ...Object.entries(OTHER)].map(([k, keys]) => `@keyframes fx-${k} { ${keys} }`).join("\n")
-  + "\n@media (prefers-reduced-motion: reduce) { .page .piece, .page .piece * { animation: none !important; } }";   // for people whose computer is set to show less movement
-export const usual = (f, k) => f[k] ?? MOVES[f.do][k];
-export const rainbowOf = (it, f) => f.of || (it.kind === "text" ? "words" : it.kind === "box" ? "fill" : "all");
-const speed = f => Math.max(MOVES[f.do].least || .1, usual(f, "secs"));
-
-// What a movement looks like as CSS: { on: "wrap", "words" or "look", css, hover } where hover is only while the mouse is on it.
-export function moveCSS(it, f) {
-  const m = MOVES[f.do], by = usual(f, "by"); if (!m) return null;
-  if (f.do === "grow") return { on: "wrap", css: { transition: "scale .2s" }, hover: { scale: round(1 + by / 100) } };
-  if (f.do === "see") return { on: "wrap", css: { transition: "opacity .2s" }, hover: { opacity: round(1 - by / 100) } };
-  if (f.do === "appear") return { on: "wrap", css: { opacity: 0, transition: "opacity .2s" }, hover: { opacity: 1 } };
-  if (f.do === "swap") return null;
-  const of = f.do === "rainbow" ? rainbowOf(it, f) : "", name = f.do === "scroll" ? f.way || "left" : of === "words" ? "ink" : of === "fill" ? "fill" : f.do;
-  const run = f.do === "scroll" ? `fx-${name} var(--secs, 10s) linear infinite` : `fx-${name} ${speed(f)}s ${m.how}${f.back ? " reverse" : ""}`;
-  return { on: of === "words" || f.do === "scroll" ? "words" : of === "fill" ? "look" : "wrap", run, vars: by !== undefined ? { "--by": by } : {}, whenHover: f.on === "hover" };
-}
-// The same thing as text someone can change by hand.
-export function moveAsText(it, f) {
-  const m = moveCSS(it, f); if (!m?.run) return m ? `transition: all .2s;\n&:hover {\n${Object.entries(m.hover).map(([k, v]) => `  ${k}: ${v};`).join("\n")}\n}` : "";
-  const name = /^fx-(\w+)/.exec(m.run)[1], keys = (MOVES[name]?.keys || OTHER[name]).replace(/var\(--by\)/g, usual(f, "by")).replace(/calc\((-?[\d.]+) \* (-?[\d.]+)(px|deg)\)/g, (_, a, b, u) => round(a * b) + u).replace(/calc\(1 \+ (-?[\d.]+) \/ 100\)/g, (_, a) => round(1 + a / 100));
-  const run = `animation: ${m.run.replace("fx-", "")};`;
-  return (m.whenHover ? `&:hover { ${run} }` : run) + `\n@keyframes ${name} {\n  ${keys.replace(/\} /g, "}\n  ")}\n}`;
-}
-
 /* ---------- backgrounds ----------
-   A page's ground is { color, fade, pattern: { name, color, size }, picture: { src, w, how, size }, still }.
-   Without one, it's the site's own colors and stars. */
+   A page's ground is { color, fade, pattern: { name, color, size }, picture: { src, w, how, size }, still, move, mouse, lamp }.
+     move   { dir, pace }: the pattern and a picture that repeats drift that way, pace px a second
+     mouse  { shift: how many px it moves along with the mouse, fade: the gradient follows it, light: { color, size } around it }
+     lamp   { color, size, soft }: everything on the page is covered, except around the mouse
+     paint  it's watercolor: see water.js
+   Without a ground, it's the site's own colors and stars. */
 const tile = (inside, crisp) => c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"${crisp ? ' shape-rendering="crispEdges"' : ""} fill="${c}" stroke="none">${inside.replaceAll("COLOR", c)}</svg>`;
 const bubble = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`, heart = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 4C-2 -2 -10 -2 -10 5C-10 11 -3 14 0 18C3 14 10 11 10 5C10 -2 2 -2 0 4z"/>`, petal = (x, y) => ring(5, a => bubble(round(x + 5 * Math.sin(a)), round(y - 5 * Math.cos(a)), 3.6)).join("");
 export const PATTERNS = {
@@ -163,10 +116,12 @@ export const patternURL = (name, color) => svgURL(PATTERNS[name][1](color));
 // k: how big a screen pixel of the page is (1 on the real page, more or less when the editor zooms). zoom: how much the page shrank to fit, times k.
 export function groundCSS(g, { k = 1, zoom = 1, art = s => s } = {}) {
   if (!g) return { background: "var(--sky) var(--tile) 50% 0", backgroundSize: k === 1 ? "" : 64 * k + "px" };   // patterns start from the middle, like the layers do, so they keep their place under them on any screen
-  const p = g.picture, layers = [];
-  if (p?.src) { const w = round((p.w || 200) * (p.size ?? 100) / 100 * zoom), url = `url("${art(p.src)}")`; layers.push({ tile: `${url} 50% 0 / ${w}px auto`, once: `${url} 50% 0 / ${w}px auto no-repeat`, cover: `${url} 50% 50% / cover no-repeat`, stretch: `${url} 0 0 / 100% 100% no-repeat` }[p.how || "tile"]); }
-  if (g.pattern?.name && PATTERNS[g.pattern.name]) layers.push(`${patternURL(g.pattern.name, g.pattern.color || "#ffffff")} 50% 0 / ${round((g.pattern.size || 64) * zoom)}px`);
-  if (g.fade) layers.push(fadeCSS(g.fade));
+  if (g.paint && g.paint.of !== "ground") g = { color: g.color || "#ffffff" };   // until the paint is there, and where it can't be
+  const p = g.picture, layers = [], loose = g.move?.pace || g.mouse?.shift, mid = loose ? "calc(50% + var(--gx, 0px)) var(--gy, 0px)" : "50% 0", light = g.mouse?.light;
+  if (light?.size) layers.push(`radial-gradient(circle ${round(light.size * zoom)}px at var(--mx, 50%) var(--my, 40vh), ${light.color}, transparent)`);
+  if (p?.src) { const w = round((p.w || 200) * (p.size ?? 100) / 100 * zoom), url = `url("${art(p.src)}")`; layers.push({ tile: `${url} ${mid} / ${w}px auto`, once: `${url} 50% 0 / ${w}px auto no-repeat`, cover: `${url} 50% 50% / cover no-repeat`, stretch: `${url} 0 0 / 100% 100% no-repeat` }[p.how || "tile"]); }
+  if (g.pattern?.name && PATTERNS[g.pattern.name]) layers.push(`${patternURL(g.pattern.name, g.pattern.color || "#ffffff")} ${mid} / ${round((g.pattern.size || 64) * zoom)}px`);
+  if (g.fade) layers.push(fadeCSS(g.fade, g.mouse?.fade));
   layers.push(g.color || "transparent");
   return { background: layers.join(", "), backgroundSize: "" };   // the last one is the color, which has to come last
 }

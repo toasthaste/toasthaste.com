@@ -1,7 +1,7 @@
 /* Makes and positions the layers of a page. The live site and the editor both use this, so they always match.
 
-   A page (pages/<name>.json) is { items, ground, css, cursor, fonts }: its layers from back to front, its background, the CSS typed for the whole page,
-   its mouse pointer { src, x, y }, and the font files it uses. The editor's own copy also has notes, groups, title, icon and about.
+   A page (pages/<name>.json) is { items, ground, css, cursor, arrive, fonts }: its layers from back to front, its background, the CSS typed for the whole page,
+   its mouse pointer { src, x, y }, how it comes in after a click on another page (see turn.js), and the font files it uses. The editor's own copy also has notes, groups, title, icon and about.
 
    A layer is:
      id        a number, different for each layer on a page
@@ -20,7 +20,7 @@
      crop      for an image: { x, y, w, h }, how much is cut off on the left and top, and the size of the whole picture. w and h are what's left.
      strokes, ox, oy   for a drawing: see ink.js. ox, oy is where its top left corner is on the drawing's own paper.
      url, code for an embed: the address of a player, or pasted widget code
-     fx        movements and what happens when the mouse is on it: see MOVES in looks.js
+     fx        movements, and what changes when something sets it off: see moves.js
      css       CSS typed for this layer
      style     only what's different from usual.
                words:      font, size, color, bold, italic, under (a line under them; links have one unless it's false), align, space (between letters), lines (between lines), stroke { w, color }, inkFade (a gradient)
@@ -28,11 +28,12 @@
                            shadow { d, blur, color }, glow { size, color, hard }, tune { bright, contrast, sat, hue, gray, sepia, invert }, blur,
                            tilt { x, y }, blend, lens { like tune, and blur }: what's under it is seen through it
 
-   On screen, from the outside in: .piece (place, see-through, mixing) > one .fx for each movement > .tone (color settings, shadow, glow) >
+   On screen, from the outside in: .piece (place, see-through, mixing) > one .fx for each movement, the last one outermost > .tone (color settings, shadow, glow) >
    .spot (turn, stretch, tilt) > a.go (link) > .look (fill, border, shape; the typed CSS goes here) > .words, img, canvas or iframe. */
 
-import { drawStroke } from "./ink.js?v=6";
-import { MOVES, moveCSS, tuneCSS, fadeCSS, shapePoints, softMask, rim, scoped, KEYFRAMES, groundCSS, fontFaces, usual } from "./looks.js?v=6";
+import { drawStroke } from "./ink.js?v=7";
+import { tuneCSS, fadeCSS, shapePoints, softMask, rim, scoped, groundCSS, fontFaces } from "./looks.js?v=7";
+import { wraps, moveSheet, splits, splitsHere, eachOf, reacting, grabby, gooRoom, when, usual, wayOf, toward } from "./moves.js?v=7";
 
 // Only simple formatting and safe links get through, whatever was typed or pasted.
 const FINE = new Set(["B", "STRONG", "I", "EM", "U", "S", "BR", "A", "P", "UL", "OL", "LI", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "CODE"]);
@@ -56,12 +57,11 @@ const tag = (name, ...classes) => { const e = document.createElement(name); e.cl
 const px = v => Math.round(v * 1000) / 1000 + "px";
 const TYPES = { button: "button", banner: "construction" };
 const heading = it => /^h[12]$/.test(it.as) && it.as;
-const scrolls = it => (it.fx || []).find(f => f.do === "scroll");
-export const wraps = it => (it.fx || []).filter(f => moveCSS(it, f)?.on === "wrap");   // movements that get their own wrapper
+const scrolls = it => (it.kind === "text" || it.kind === "box") && (it.fx || []).find(f => f.do === "scroll"), upward = f => ["up", "down"].includes(wayOf(f));
 
 /* ---------- making one ---------- */
 // What a layer is made of. When this changes, it has to be made again.
-const recipe = it => JSON.stringify([it.kind, it.as, it.link, it.src, it.alt, it.url, it.code, wraps(it).length, (it.fx || []).find(f => f.do === "swap")?.src]);
+const recipe = it => JSON.stringify([it.kind, it.as, it.link, it.src, it.alt, it.url, it.code, wraps(it).map(([f, n]) => f.do + n), (it.fx || []).find(f => f.do === "swap")?.src]);
 
 function inside(it, how) {
   const look = it.kind === "line" ? tag("hr", "look") : tag("div", "look");
@@ -75,7 +75,7 @@ function inside(it, how) {
   if (it.kind === "embed") look.append(frameFor(it, how));
   let top = look; const wrap = (name, ...classes) => { const e = tag(name, ...classes); e.append(top); return top = e; };
   if (it.link && safeLink(it.link) && it.kind !== "embed") wrap("a", "go").href = it.link;
-  wrap("div", "spot"); wrap("div", "tone"); wraps(it).forEach((f, i) => wrap("div", "fx", "m" + i, "fx-" + f.do));
+  wrap("div", "spot"); wrap("div", "tone"); wraps(it).forEach(([f, n]) => wrap("div", "fx", "m" + n, "fx-" + f.do));
   return top;
 }
 
@@ -92,6 +92,17 @@ export const sealedPage = code => `<!doctype html><meta charset="utf-8"><style>h
 export const TRUSTED = /^https:\/\/(www\.youtube-nocookie\.com|player\.vimeo\.com|w\.soundcloud\.com|open\.spotify\.com|bandcamp\.com|www\.bandcamp\.com|embed\.music\.apple\.com)\//;
 
 export function build(it, how) { const el = tag("div", "piece"); draw(el, it, how); return el; }
+
+// For movements that go letter by letter or word by word: a wrapper around each of them for every such movement, just like the ones around a whole layer.
+const letters = text => globalThis.Intl?.Segmenter ? [...new Intl.Segmenter().segment(text)].map(q => q.segment) : [...text];
+function cutUp(words, fx) {
+  const by = kind => fx.map((f, n) => [f, n]).filter(([f]) => splits(f) && eachOf(f) === kind).map(([, n]) => n), forLetters = by("letter"), forWords = by("word"); let w = 0, l = 0;
+  const around = (inner, list) => list.reduce((e, n) => { const s = tag("span", "each", "m" + n); s.append(e); return s; }, inner), all = document.createTreeWalker(words, NodeFilter.SHOW_TEXT), nodes = []; while (all.nextNode()) nodes.push(all.currentNode);
+  for (const node of nodes) node.replaceWith(...node.data.split(/(\s+)/).filter(Boolean).map(bit => {
+    if (/^\s/.test(bit)) return bit; const word = tag("span", "word"); word.style.setProperty("--w", w++);
+    word.append(...(forLetters.length ? letters(bit).map(c => { const e = around(c, forLetters); e.style.setProperty("--l", l++); return e; }) : [bit])); if (!forWords.length) return word; const e = around(word, forWords); e.style.setProperty("--w", w - 1); return e;
+  }));
+}
 
 /* ---------- how it looks, as CSS ---------- */
 const FLEX = { top: "flex-start", middle: "center", bottom: "flex-end" };
@@ -143,7 +154,7 @@ export function settings(it, quiet) {
     if (s.blend) piece["mix-blend-mode"] = s.blend;
   }
   // its size
-  if (it.kind === "text") { const w = it.wrap || (scrolls(it) && !quiet && it.w); if (w) look.width = px(w); if (!quiet && scrolls(it)?.way === "up") look.height = px(it.h); }
+  if (it.kind === "text") { const w = it.wrap || (scrolls(it) && !quiet && it.w); if (w) look.width = px(w); if (!quiet && scrolls(it) && upward(scrolls(it))) look.height = px(it.h); }
   if (it.kind === "box" && !it.auto) { look.width = px(it.w); look["min-height"] = px(it.h); if (scrolls(it) && !quiet) look.height = px(it.h); }   // too many words make it taller
   if (it.kind === "line") look.width = px(it.w);
   if (["image", "drawing", "embed"].includes(it.kind)) { look.width = px(it.w); look.height = px(it.h); }
@@ -152,44 +163,37 @@ export function settings(it, quiet) {
 }
 const rule = (sel, css) => { const t = Object.entries(css).map(([k, v]) => `${k}: ${v};`).join(" "); return t ? `${sel} { ${t} }\n` : ""; };
 
-// The CSS for one layer. hover: how to say "the mouse is on it", which the editor changes so it can show that itself.
-function sheet(it, sel, quiet, hover = ":hover") {
+// The CSS for one layer. edit: it's in the editor, which shows by itself what happens when the mouse is on a layer.
+function sheet(it, sel, quiet, edit) {
   const set = settings(it, quiet), parts = { piece: "", tone: " .tone", look: " .look", words: " .words", links: " .words a", picture: " .look > img" }, id = it.id;
   let css = Object.entries(parts).map(([k, s]) => rule(sel + s, set[k])).join("").replaceAll("-ID)", `-${id})`);
-  if (!quiet) {
-    let i = 0;
-    for (const f of it.fx || []) {
-      const m = moveCSS(it, f), on = sel + (f.on === "hover" || MOVES[f.do]?.only ? hover : "");
-      if (f.do === "swap") css += rule(`${sel}${hover} .look > img`, { opacity: 0 }) + rule(`${sel}${hover} .look > img.swap`, { opacity: 1 });
-      if (!m) continue;
-      const where = m.on === "wrap" ? " .m" + i++ : m.on === "words" ? " .words" : " .look";
-      if (m.run) css += rule(on + where, { animation: m.run, ...m.vars }); else css += rule(sel + where, m.css) + rule(on + where, m.hover);
-    }
-  }
+  if (!quiet) (it.fx || []).forEach((f, n) => { css += moveSheet(it, f, n, sel, edit); });
   const own = it.css && scoped(it.css, sel + " .look", id);
-  if (own?.css) css += hover === ":hover" ? own.css : own.css.replaceAll(":hover", `:is(:hover, .on *)`);
+  if (own?.css) css += edit ? own.css.replaceAll(":hover", `:is(:hover, .on *)`) : own.css;
   return { css, extra: set.extra };
 }
 
 /* ---------- putting it on the page ---------- */
-let keysAreIn = false;
-function putKeys() { if (keysAreIn) return; keysAreIn = true; const s = document.createElement("style"); s.textContent = KEYFRAMES; document.head.append(s); }
+let calmIsIn = false;
+const STILL = "@media (prefers-reduced-motion: reduce) { .page .piece, .page .piece * { animation: none !important; transition-duration: 0s !important; } }";   // for people whose computer is set to show less movement
+function calmDown() { if (calmIsIn) return; calmIsIn = true; const s = document.createElement("style"); s.textContent = STILL; document.head.append(s); }
 
 /* Makes el show what it says, changing only what's different.
-   how: { zoom: how big a page unit is on screen, wide: how wide the page is on screen, quiet, hover, sealed } */
+   how: { zoom: how big a page unit is on screen, quiet, edit, sealed } */
 export function draw(el, it, how = {}) {
-  putKeys();
+  calmDown();
   const r = recipe(it);
   if (el.recipe !== r) {
     el.recipe = r; el.words = null; el.rims = ""; el.turned = "";
     el.replaceChildren(document.createElement("style"), inside(it, how));
     el.className = `piece is-${it.kind} p${it.id}`;
   }
-  const words = wordsIn(el), html = it.html || "";
-  if (words && el.words !== html && !words.isContentEditable) { words.innerHTML = clean(html); el.words = html; }
+  const words = wordsIn(el), html = it.html || "", cuts = how.quiet || !words ? [] : (it.fx || []).map((f, n) => splitsHere(it, f) ? eachOf(f) + n : "").filter(Boolean), key = html + (cuts.length ? "|" + cuts : "");
+  if (words && el.words !== key && !words.isContentEditable) { words.innerHTML = clean(html); if (cuts.length) cutUp(words, it.fx); el.words = key; }
   const s = it.style || {}, set = (c, on) => el.classList.toggle(c, !!on);
-  set("has-words", html); set("wraps", it.kind === "text" ? it.wrap : it.kind === "box" && !it.auto); set("tinted", s.color || s.inkFade); set("sideways", !how.quiet && scrolls(it) && scrolls(it).way !== "up"); set("upwards", !how.quiet && scrolls(it)?.way === "up"); set("reacts", (it.fx || []).some(f => f.on === "hover" || MOVES[f.do]?.only) || /:hover|cursor\s*:/.test(it.css || "")); set("quiet", how.quiet);
-  const { css, extra } = sheet(it, `.piece.p${it.id}`, how.quiet, how.hover), style = el.firstChild;
+  set("has-words", html); set("wraps", it.kind === "text" ? it.wrap : it.kind === "box" && !it.auto); set("tinted", s.color || s.inkFade); set("sideways", !how.quiet && scrolls(it) && !upward(scrolls(it))); set("upwards", !how.quiet && scrolls(it) && upward(scrolls(it))); set("quiet", how.quiet);
+  const own = (it.fx || []).filter(f => f.from === undefined); set("grabs", own.some(grabby)); set("reacts", own.some(f => reacting(f) || grabby(f)) || /:hover|:active|cursor\s*:/.test(it.css || "")); set("clicks", own.some(f => ["click", "toggle", "press"].includes(when(f))));
+  const { css, extra } = sheet(it, `.piece.p${it.id}`, how.quiet, how.edit), style = el.firstChild;
   if (style.textContent !== css) style.textContent = css;
   const room = extra.length ? edges(it, el, extra) : ""; if (el.rims !== room) { el.rims = room; el.querySelector(":scope > svg")?.remove(); if (room) style.insertAdjacentHTML("afterend", room); }
   el.quiet = !!how.quiet; place(el, it, how.zoom);
@@ -197,7 +201,7 @@ export function draw(el, it, how = {}) {
 }
 // Outlines that follow a shape need to know how much space to work in.
 function edges(it, el, extra) {
-  const w = it.w || 1, h = it.h || 1, e = extent(it), filters = extra.map(q => {
+  const w = it.w || 1, h = it.h || 1, e = extent(it), goo = gooRoom(it) * 1.5; e.x += goo; e.y += goo; const filters = extra.map(q => {
     const m = q.size * 2 + 4, a = q.on === "words" ? { x: -m, y: -m, w: w + 2 * m, h: h + 2 * m } : { x: Math.floor(w / 2 - e.x - m), y: Math.floor(h / 2 - e.y - m), w: Math.ceil(2 * (e.x + m)), h: Math.ceil(2 * (e.y + m)) };
     return rim(`${q.id}-${it.id}`, q.size, q.color, a, q.on === "words");
   });
@@ -212,12 +216,16 @@ export function place(el, it, zoom = el.zoom || 1) {
   const spot = el.querySelector(".spot"), t = turned(it, el.quiet); if (el.turned !== t) { el.turned = t; spot.style.transform = t; }
 }
 
-// Movements that depend on how much room there is. wide: how wide the page is, in page units.
-export function settle(el, it, wide) {
-  const f = scrolls(it), fly = (it.fx || []).some(q => q.do === "fly");
-  if (fly) { const out = wide / 2 + extent(it, el.offsetWidth, el.offsetHeight).x + 20, back = (it.fx.find(q => q.do === "fly").way || "right") === "left" ? -1 : 1; el.style.setProperty("--from", px(-out * back - it.cx)); el.style.setProperty("--to", px(out * back - it.cx)); }
+// Movements that depend on how much room there is. wide, tall: how big the page is, in page units.
+export function settle(el, it, wide, tall) {
+  (it.fx || []).forEach((q, n) => {
+    if (q.do !== "fly") return; const [x, y] = toward(usual(q, "dir")), e = extent(it, el.offsetWidth, el.offsetHeight), W = wide / 2 + e.x + 20;
+    const out = (dx, dy) => Math.max(1, Math.min(dx ? (Math.sign(dx) * W - it.cx) / dx : Infinity, dy ? ((dy > 0 ? tall + e.y + 20 : -e.y - 20) - it.cy) / dy : Infinity)), to = out(x, y), from = out(-x, -y);   // how far it is from its place until it's out of sight
+    el.style.setProperty("--from" + n, `${px(-x * from)} ${px(-y * from)}`); el.style.setProperty("--to" + n, `${px(x * to)} ${px(y * to)}`); el.style.setProperty("--begin" + n, (from / (from + to)).toFixed(4));
+  });
+  const f = scrolls(it);
   if (f && !el.quiet) {
-    const look = lookIn(el), words = wordsIn(el), c = getComputedStyle(look), up = f.way === "up", room = up ? look.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) : look.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), long = up ? words.offsetHeight : words.offsetWidth;
+    const look = lookIn(el), words = wordsIn(el), c = getComputedStyle(look), up = upward(f), room = up ? look.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) : look.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), long = up ? words.offsetHeight : words.offsetWidth;
     el.style.setProperty("--room", px(room)); el.style.setProperty("--secs", Math.max(.5, (room + long) / usual(f, "pace")).toFixed(2) + "s");
   }
 }
@@ -245,11 +253,12 @@ export function fit(list, width) {
 }
 
 // The background, mouse pointer, fonts and typed CSS of a page. style is the <style> element that holds them.
-export function dressPage(el, page, style, { k = 1, zoom = 1, art = s => s } = {}) {
+export function dressPage(el, page, style, { k = 1, zoom = 1, art = s => s, lamp = true } = {}) {
   const g = page.ground, look = groundCSS(g, { k, zoom, art }), c = page.cursor, pointer = q => q?.src ? `url("${art(q.src)}") ${q.x || 0} ${q.y || 0}, ` : "";
-  el.classList.toggle("still", !!g?.still);
-  let css = fontFaces(page.fonts?.map(f => ({ ...f, src: art(f.src) }))) + "\n" + rule(".page", { background: look.background, ...(look.backgroundSize && { "background-size": look.backgroundSize }), ...(c?.src && { cursor: pointer(c) + "auto" }) });
-  if (c?.src) css += rule(".page a", { cursor: pointer(c.link || c) + "pointer" });
+  el.classList.toggle("still", !!g?.still); const dark = lamp && g?.lamp?.size > 0; let cover = el.querySelector(":scope > .lamp"); if (dark && !cover) el.append(cover = tag("div", "lamp")); if (!dark) cover?.remove();
+  const fonts = (page.fonts || []).map(f => ({ ...f, src: art(f.src) })); let css = fontFaces(fonts) + "\n" + rule(".page", { background: look.background, ...(look.backgroundSize && { "background-size": look.backgroundSize }), ...(c?.src && { cursor: pointer(c) + "auto" }) });
+  if (c?.src || c?.link) css += rule(".page :is(a, .clicks .look)", { cursor: pointer(c.link || c) + "pointer" });
+  if (dark) css += rule(".page > .lamp", { background: `radial-gradient(circle ${px(g.lamp.size * zoom)} at var(--mx, 50%) var(--my, 40vh), transparent ${100 - (g.lamp.soft ?? 60)}%, ${g.lamp.color})` });
   const own = page.css && scoped(page.css, ".page", "page"); if (own?.css) css += own.css;
-  if (style.textContent !== css) style.textContent = css;
+  if (style.textContent !== css) style.textContent = css; style.dataset.page = ""; style.fonts = fonts; style.own = own?.css || "";   // snap.js needs these
 }
