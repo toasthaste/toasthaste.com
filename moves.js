@@ -4,7 +4,7 @@
      do      which one: see MOVES
      on      when: see WHENS. Nothing means always, or for a change: while the mouse is on it.
      from    what sets it off, if it isn't the layer itself: another layer's number, or "page" for anywhere on the page. For the ones that are steered across the window, "me" is the layer
-     who     what it goes after, if it isn't the mouse: a layer's number
+     who     what it goes after, if it isn't the mouse: a layer's number. For one that's stuck to a layer: that layer
      near    how close the mouse has to be, in px
      secs    how long one round takes, or how long it takes to get there. pace: how fast, in px a second
      by      how far, how much, or how many degrees. dir: which way: 0 is up, then clockwise. lean: the middle of a wobble, in degrees
@@ -19,9 +19,12 @@
      faces, away, leash   for following: which way the picture faces ("left" or "right"), how far from it to stay, and how far to go at most
      again   goes back when it scrolls out of view, and comes in again
      size    for goo, which goo.js draws: how big its lumps, drips, waves or brush are
-     strokes for one that's pushed into shape by hand: see goo.js */
+     strokes for one that's pushed into shape by hand: see goo.js
+     far, pull, kick, stiff, ghost, pushed, edge, home   for things that can be thrown: see toss.js
+     sway, vary, room, mood, tumble, wide   for crowds, and copies that burst out: see crowd.js
+     ink     the paint it leaves behind: a color, "water" for just water, or nothing for the watercolor's own colors, one after another */
 
-import { tuneCSS } from "./looks.js?v=7";
+import { tuneCSS, strip } from "./looks.js?v=8";
 
 export const round = (v, k = 100) => Math.round(v * k) / k + 0;
 const D = Math.PI / 180;
@@ -29,10 +32,10 @@ export const toward = deg => [round(Math.sin(deg * D), 1e6), round(-Math.cos(deg
 
 /* ---------- when ---------- */
 export const WHENS = {
-  "": "Always", hover: "The mouse is on it", near: "The mouse is nearby", press: "Held down", toggle: "A click: on, then off", click: "A click: once", view: "It scrolls into view", load: "The page opens",
+  "": "Always", hover: "The mouse is on it", near: "The mouse is nearby", press: "Held down", toggle: "A click: on, then off", click: "Every click", view: "It scrolls into view", load: "The page opens", bump: "It bumps into something",
   "mouse-x": "Mouse left and right", "mouse-y": "Mouse up and down", close: "How close the mouse is", scroll: "Scrolling",
 };
-export const STEERS = ["mouse-x", "mouse-y", "close", "scroll"], ONCE = ["click", "view", "load"];
+export const STEERS = ["mouse-x", "mouse-y", "close", "scroll"], ONCE = ["click", "view", "load", "bump"];
 export const when = f => f.on || (MOVES[f.do]?.only ? "hover" : "");
 export const steered = f => STEERS.includes(when(f));
 export const reacting = f => ["hover", "press", "toggle", "click"].includes(when(f));   // the mouse has to be able to touch what sets it off
@@ -41,7 +44,8 @@ export const single = f => ONCE.includes(when(f)) || f.wait > 0;   // goes once 
 /* ---------- the list ----------
    secs, by, dir, near, pace: what's usual. once: how long it takes when it only goes once. most: where its slider ends. unit, what: what "by" is.
    ways: the first one is usual. pivot: it has a spot it turns or grows around. each: also letter by letter. only: it's a change, that lasts as long as what sets it off.
-   mid: its place is in the middle of the movement. rate: near the mouse it gets faster instead of bigger. live: live.js moves it. steer: false if it can't be steered. */
+   mid: its place is in the middle of the movement. rate: near the mouse it gets faster instead of bigger. live: live.js moves it. toss: toss.js does. many: crowd.js does, with copies. steer: false if it can't be steered.
+   for each way: what's usual then, where that's different. */
 export const MOVES = {
   spin: { label: "Spin", secs: 6, once: .8, back: true, pivot: true, each: true, rate: true, ways: { "": "Flat, like a wheel", coin: "Like a coin" } },
   wobble: { label: "Wobble", secs: .8, once: 1.1, by: 6, most: 90, unit: "°", pivot: true, lean: true, each: true, mid: true },
@@ -58,7 +62,7 @@ export const MOVES = {
   rainbow: { label: "Rainbow", secs: 5, once: 2, least: 1, of: true, each: true, rate: true },
   grow: { label: "Grow", secs: .2, by: 15, most: 200, least_by: -90, unit: "%", only: true, pivot: true, each: true },
   nudge: { label: "Move over", secs: .2, by: 30, most: 600, unit: "px", dir: 0, only: true, each: true },
-  lean: { label: "Turn", secs: .2, by: 15, most: 180, least_by: -180, unit: "°", only: true, pivot: true, each: true },
+  lean: { label: "Lean or turn", secs: .2, by: 15, most: 180, least_by: -180, unit: "°", only: true, pivot: true, each: true },
   see: { label: "Turn see-through", secs: .2, by: 40, most: 100, unit: "%", only: true, each: true },
   tint: { label: "Change its colors", secs: .2, only: true, tune: { hue: 120 }, each: true },
   appear: { label: "Appear", secs: .2, once: .8, by: 80, most: 1000, unit: "px", dir: 0, only: true, each: true, ways: { "": "Fades", slide: "Slides", grow: "Grows", drop: "Drops in", spin: "Twirls", blur: "Out of a blur", type: "Letter by letter" } },
@@ -70,6 +74,13 @@ export const MOVES = {
   shy: { label: "Run away", live: true, secs: .3, by: 140, most: 800, unit: "px", near: 220, bouncy: true, each: true },
   depth: { label: "Depth", live: true, secs: .4, by: 24, most: 300, least_by: -300, unit: "px", ways: { "": "With the mouse", scroll: "With scrolling" }, near: 0 },
   tip: { label: "Tip in 3D", live: true, secs: .25, by: 18, most: 60, least_by: -60, unit: "°", near: 0, bouncy: true, each: true },
+  stick: { label: "Stuck to a layer", live: true, glue: true, near: 0, steer: false },   // goes along with everything that one does
+  loose: { label: "Can be grabbed", live: true, toss: true, by: 55, most: 100, least_by: 0, unit: "%", what: "Bouncy", far: 50, pull: 100, dir: 0, near: 0, each: true, steer: false, ways: { "": "Slides until it stops", fall: "Falls down", back: "Springs back to its place", stay: "Stays where it's put" } },
+  trail: { label: "Leaves paint behind", live: true, paint: true, by: 40, most: 300, least_by: 4, unit: "px", what: "How wide", near: 0, pivot: true, steer: false },   // on a background that's watercolor. "at" is the spot it comes out of
+  solid: { label: "Solid", live: true, toss: true, by: 0, most: 200, least_by: 0, unit: "%", what: "Kicks", near: 0, steer: false },   // what's thrown bumps into it
+  crowd: { label: "A whole crowd", live: true, many: true, by: 14, most: 60, least_by: 1, what: "How many", pace: 190, dir: 180, sway: 14, vary: 25, near: 170, home: 5, steer: false, ways: { "": "Fly around together", sit: "Sit there, and peck", wander: "Wander around", line: "One behind the other", rain: "Fall like rain", rise: "Rise like bubbles" },
+    usual: { by: { sit: 8, wander: 9, line: 9, rain: 30, rise: 20 }, pace: { sit: 420, wander: 60, line: 230, rain: 260, rise: 90 }, dir: { rise: 0 }, sway: { rise: 24 }, near: { rain: 110, rise: 110, line: 0 } } },
+  burst: { label: "Burst of copies", many: true, by: 14, most: 60, least_by: 1, what: "How many", secs: 1.6, pace: 700, dir: 0, wide: 120, pull: 100, vary: 40, size: 45, sized: ["How big", 5, 200, "%"], steer: false },
   // Goo: bends the picture itself. sized: what "size" is, from where to where, and whether that's in px or % of the layer. long: how long it goes on when it only goes once. map: it needs a grid.
   jelly: { label: "Jelly", goo: true, secs: 2, by: 50, most: 100, unit: "%", what: "Floppy", steer: false },
   smear: { label: "Smear", goo: true, map: true, secs: 5, size: 70, sized: ["Brush", 10, 300, "px"], ways: { "": "Where the mouse goes", drag: "Press and drag" }, steer: false },
@@ -87,14 +98,17 @@ export const MOVES = {
 };
 export const GROUPS = {   // how the editor sorts them
   "By themselves, or set off by something": ["spin", "wobble", "float", "sway", "pulse", "bounce", "shake", "circle", "path", "fly", "scroll", "blink", "rainbow"],
-  "With the mouse, or another layer": ["follow", "look", "shy", "depth", "tip"],
+  "With the mouse, or another layer": ["follow", "look", "shy", "depth", "tip", "stick"],
+  "Throwing things around": ["loose", "solid"],
+  "More than one": ["crowd", "burst"],
+  "On a watercolor background": ["trail"],
   "When something sets them off": ["grow", "nudge", "lean", "see", "tint", "appear", "hide", "swap", "sound"],
   "Goo: these bend the picture itself": ["jelly", "smear", "pond", "bulge", "blob", "melt", "swirl", "flag", "shiver", "split", "glitch", "pixel", "push"],
 };
-export const usual = (f, k) => f[k] ?? (k === "near" ? MOVES[f.do].near ?? 200 : k === "secs" && single(f) && MOVES[f.do].once || (k === "dir" && f.do === "fly" && f.way === "left" ? 270 : MOVES[f.do][k]));   // flights used to have ways instead of a direction
+export const usual = (f, k) => f[k] ?? (k === "near" && f.do === "crowd" && f.mood === "tame" && f.way !== "line" ? 700 : MOVES[f.do].usual?.[k]?.[f.way]) ?? (k === "near" ? MOVES[f.do].near ?? 200 : k === "secs" && single(f) && MOVES[f.do].once || (k === "kick" ? { fall: 0, stay: 0 }[f.way] ?? 900 : k === "dir" && f.do === "fly" && f.way === "left" ? 270 : MOVES[f.do][k]));   // flights used to have ways instead of a direction
 export const wayOf = f => f.way ?? Object.keys(MOVES[f.do].ways || { "": 0 })[0];
 export const rainbowOf = (it, f) => f.of || (it.kind === "text" ? "words" : it.kind === "box" ? "fill" : "all");
-export const fitsMove = (k, it) => MOVES[k].goo ? it.kind !== "embed" && !it.style?.lens : !MOVES[k].for || MOVES[k].for.includes(it.kind);
+export const fitsMove = (k, it) => MOVES[k].goo ? !["embed", "hole"].includes(it.kind) && !it.style?.lens : MOVES[k].toss ? it.kind !== "embed" : MOVES[k].many ? !["embed", "hole"].includes(it.kind) : !MOVES[k].for || MOVES[k].for.includes(it.kind);
 export const splits = f => f.each && MOVES[f.do]?.each || f.do === "appear" && f.way === "type" && "letter";   // goes letter by letter or word by word
 export const eachOf = f => f.way === "type" ? "letter" : f.each;
 export const stays = f => ["scroll", "blink", "rainbow", "see", "tint", "swap", "sound"].includes(f.do) || MOVES[f.do].goo;   // the others can take the layer out from under the mouse
@@ -105,10 +119,14 @@ export const spell = f => MOVES[f.do].long || usual(f, "secs");   // how long go
 export const lasts = (f, count = 0) => (f.wait || 0) + (MOVES[f.do].goo ? spell(f) : 0) + (MOVES[f.do].goo ? 0 : 1) * speed(f) * (MOVES[f.do].only ? 1 : (f.times || 1) * (f.do === "blink" ? 3 : f.do === "path" && !f.closed ? 2 : 1)) + (count ? (f.gap ?? .06) * count : 0);
 const speed = f => Math.max(MOVES[f.do].least || 0, usual(f, "secs"), MOVES[f.do].only ? 0 : .1);
 
+// How far around its place a crowd goes, in px. 0 is everywhere in the window. The ones that sit need as much room as they take.
+export const roomOf = (it, f) => f.room ?? { sit: Math.round(Math.max(60, (Math.abs(it.w * it.sx) + Math.abs(it.h * it.sy)) / 2 * Math.sqrt(usual(f, "by")) * .85)), wander: 300 }[f.way] ?? 0;
+
 /* ---------- where on the layer it goes ---------- */
 // Most movements get their own wrapper, .m0 for the first in the list and so on. Scrolling and some rainbows go on the words or the fill.
-export const onWrap = (it, f) => !(["scroll", "swap", "sound"].includes(f.do) || MOVES[f.do].goo || f.do === "rainbow" && !splits(f) && rainbowOf(it, f) !== "all");
-export const wraps = it => (it.fx || []).map((f, n) => [f, n]).filter(([f]) => MOVES[f.do] && !splitsHere(it, f) && onWrap(it, f));
+export const onWrap = (it, f) => !(["scroll", "swap", "sound"].includes(f.do) || MOVES[f.do].goo || MOVES[f.do].many || f.do === "rainbow" && !splits(f) && rainbowOf(it, f) !== "all");
+export const wraps = it => (it.fx || []).map((f, n) => [f, n]).filter(([f]) => MOVES[f.do] && !splitsHere(it, f) && onWrap(it, f)).sort(byThrown);   // [[the movement, its number], ...], from the inside out
+export const byThrown = ([a], [b]) => (a.do === "loose") - (b.do === "loose");   // something that's thrown takes all its other movements along, wherever it is in the list
 export const splitsHere = (it, f) => (it.kind === "text" || it.kind === "box") && !!splits(f);
 const placeOf = (it, f, n) => onWrap(it, f) ? ` .m${n}` : f.do === "rainbow" && rainbowOf(it, f) === "fill" ? " .look" : " .words";
 
@@ -123,7 +141,7 @@ function originOf(it, f) {
 
 /* ---------- how much room goo needs ---------- */
 const ROOM = { jelly: big => Math.max(40, Math.min(240, big * .45)), smear: (big, f) => usual(f, "size") * .7, pond: (big, f) => usual(f, "by") * .3, bulge: (big, f) => usual(f, "size") * .4, blob: (big, f) => big * usual(f, "size") * usual(f, "by") / 12000, melt: (big, f) => usual(f, "by"), swirl: big => big * .2, flag: (big, f) => big * usual(f, "by") / 90, shiver: (big, f) => usual(f, "by"), split: (big, f) => usual(f, "by"), glitch: (big, f) => usual(f, "by") * 1.3, pixel: (big, f) => usual(f, "by"), push: big => big * .4 };
-export const padOf = it => Math.ceil(3 + (it.css ? 40 : 0) + (it.kind === "text" ? Math.min(40, 8 + .12 * it.h) : 0) + (it.style?.stroke?.w || 0) + (it.style?.border?.w || 0));   // letters, borders and typed CSS can stick out of a layer
+export const padOf = it => Math.ceil(3 + (strip(it.css || "").trim() ? 40 : 0) + (it.kind === "text" ? Math.min(40, 8 + .12 * it.h) : 0) + (it.style?.stroke?.w || 0) + (it.style?.border?.w || 0));   // letters, borders and typed CSS can stick out of a layer
 export function gooRoom(it) {   // how far past a layer's edges it can reach, in page units
   const list = (it.fx || []).filter(f => MOVES[f.do]?.goo && fitsMove(f.do, it)); if (!list.length) return 0; const big = Math.max(it.w * Math.abs(it.sx), it.h * Math.abs(it.sy));
   return Math.ceil(padOf(it) * Math.max(Math.abs(it.sx), Math.abs(it.sy)) + Math.min(420, list.reduce((n, f) => n + ROOM[f.do](big, f), 0)));
@@ -207,7 +225,7 @@ export function moveSheet(it, f, n, sel, edit) {
   const m = MOVES[f.do]; if (!m || !fitsMove(f.do, it)) return "";
   const on = when(f), split = splitsHere(it, f), still = sel + placeOf(it, f, n), going = `${sel}.go${n}` + placeOf(it, f, n), name = `fx-${f.do}-${it.id}-${n}`, origin = originOf(it, f), secs = speed(f), gap = split ? f.gap ?? .06 : 0, nth = eachOf(f) === "word" ? "var(--w)" : "var(--l)";
   if (f.do === "swap") return rule(`${sel} .look > img`, { transition: secs ? `opacity ${secs}s` : undefined }) + rule(`${sel}.go${n} .look > img`, { opacity: 0 }) + rule(`${sel}.go${n} .look > img.swap`, { opacity: 1 });
-  if (m.live) return rule(still, origin); if (f.do === "sound" || m.goo) return "";
+  if (m.live) return rule(still, origin); if (f.do === "sound" || m.goo || m.many) return "";
   if (m.only) {
     const { now = {}, then } = change(it, f), from = Object.fromEntries(Object.keys(then).map(k => [k, now[k] ?? (k === "opacity" ? 1 : "none")])), arrives = f.do === "appear", typed = wayOf(f) === "type";
     if (steered(f)) return rule(still, { ...origin, animation: `${name} 1s linear 1 both paused`, "animation-delay": `calc(var(--p${n}, ${edit && arrives ? 1 : 0}) * -1s)` }) + keys(name, [[0, from], [100, then]]);
@@ -227,7 +245,7 @@ export function moveSheet(it, f, n, sel, edit) {
 
 // The same thing as text someone can change by hand. Only the ones that plain CSS can do on its own.
 export function moveAsText(it, f) {
-  const m = MOVES[f.do], on = when(f); if (!m || m.live || m.goo || splitsHere(it, f) || f.from !== undefined || !["", "hover", "press"].includes(on) || ["scroll", "fly", "swap", "sound"].includes(f.do)) return "";
+  const m = MOVES[f.do], on = when(f); if (!m || m.live || m.goo || m.many || splitsHere(it, f) || f.from !== undefined || !["", "hover", "press"].includes(on) || ["scroll", "fly", "swap", "sound"].includes(f.do)) return "";
   const text = moveSheet(it, { ...f, on: on || undefined }, 0, "&"), sel = on === "press" ? "&:active" : "&:hover", name = `fx-${f.do}-${it.id}-0`, neat = s => s.replaceAll(name, f.do).replace(/visibility: visible; /g, "").replace(/, visibility/g, "");
   const body = (s, deep = "") => [...s.matchAll(/([\w-]+): ([^;]+);/g)].map(q => `${deep}${q[1]}: ${q[2].replace(/ infinite normal$/, " infinite")};`).join("\n"), parts = text.trim().split("\n").map(neat), out = [];
   for (const p of parts) {

@@ -64,8 +64,13 @@ hr { border: 0; border-top: 4px double var(--quiet); margin: 16px 0; }
 body.made { padding: 0; -webkit-text-size-adjust: 100%; -moz-text-size-adjust: 100%; text-size-adjust: 100%; }   /* otherwise phones make some of the text bigger by themselves */
 .turning { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 2147483000; pointer-events: none; }   /* the page before, on its way out (turn.js) */
 .waiting, .waiting * { cursor: progress !important; }
+.page.roams { position: fixed; inset: 0; min-height: 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; } .page.roaming, .page.roaming * { cursor: grabbing !important; }   /* pages to roam around on, see roam.js */
+.roam { position: absolute; right: 12px; bottom: 12px; z-index: 99999; display: flex; flex-direction: column; gap: 1px; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 5px #0005; }
+.roam button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: #fffd; color: #222; cursor: pointer; } .roam button:hover { background: #fff; color: #000; }
 .page { position: relative; isolation: isolate; overflow: hidden; overflow: clip; min-height: max(100vh, var(--down, 0px)); background: var(--sky) var(--tile); }
 .page.still::before { content: ""; display: block; position: sticky; top: 0; height: 100vh; margin-bottom: -100vh; background: inherit; }   /* a background that stays put while the page scrolls */
+.dust { position: absolute; inset: 0; z-index: 99999; overflow: hidden; pointer-events: none; } .dust > * { position: absolute; max-width: none; font-style: normal; line-height: 1; white-space: pre; user-select: none; -webkit-user-select: none; will-change: transform, opacity; }   /* what the mouse leaves behind, see dust.js */
+.dust > .bubble { border: 1.5px solid; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #ffffffd9 0 9%, transparent 24%); }
 .water { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100lvh; margin-bottom: -100vh; margin-bottom: -100lvh; pointer-events: none; }   /* watercolor, see water.js */
 .smearing, .smearing * { user-select: none !important; -webkit-user-select: none !important; }
 #free { position: absolute; left: 50%; top: 0; width: 0; }
@@ -79,13 +84,13 @@ body.made { padding: 0; -webkit-text-size-adjust: 100%; -moz-text-size-adjust: 1
 .look.h2 { font-size: 24px; font-weight: bold; color: var(--head); }
 .go { display: block; color: var(--link); text-decoration: none; }
 .is-text .go .look { color: inherit; }
-.is-text .go .words { text-decoration: underline; }
+:where(.is-text .go) .words { text-decoration: underline; }
 .tinted .words a, .tinted .words a:visited { color: inherit; }   /* a color picked for some text goes for the links in it too */
 .look :is(img, canvas, iframe) { display: block; max-width: none; border: 0; }
 .is-image .look { overflow: hidden; overflow: clip; }
 .is-image .look > img { position: relative; }
 .is-image .look > img.swap { position: absolute; inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: contain; opacity: 0; }
-.is-embed iframe { width: 100%; height: 100%; }
+.is-embed iframe, .living { width: 100%; height: 100%; }
 .is-line hr { border: 0; border-top: 4px double var(--quiet); }
 .is-box .look { display: flex; flex-direction: column; }
 .is-box :is(.button, .construction) { justify-content: center; text-align: center; }
@@ -96,16 +101,38 @@ body.made { padding: 0; -webkit-text-size-adjust: 100%; -moz-text-size-adjust: 1
 :is(.sideways, .upwards) .look { overflow: hidden; overflow: clip; }   /* scrolling text */
 .sideways .words { width: max-content; align-self: flex-start; white-space: pre; }
 .upwards.is-box .look { justify-content: flex-start; }
-.piece:not(.is-text) { pointer-events: none; }   /* decorations never block a link underneath */
-.piece :is(a, iframe), .has-words .words, .piece.reacts, :is(.reacts, .sets-off) .look { pointer-events: auto; }
+.piece { pointer-events: none; }   /* decorations never block a link underneath, and neither do the empty boxes around a layer that move it */
+.piece :is(a, iframe), .has-words .words, .is-text .look, :is(.reacts, .sets-off) .look { pointer-events: auto; }
+.outlined.outlined :is(a.go, .look) { pointer-events: none; } .hit { position: absolute; inset: 0; width: 100%; height: 100%; } .hit path { fill: none; pointer-events: all; }   /* only what you can see of a picture catches the mouse, see outline.js */
 .clicks .look { cursor: pointer; }
 .goo, .goo-mark { position: absolute; pointer-events: none; }   /* see goo.js */
 .goo { display: none; }
 .gooey .goo { display: block; }
 .gooey .look { opacity: 0 !important; }
 .grabs .look { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.loose .look { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }   /* things to throw, see toss.js */
+.loose.clicks .look, .loose a .look { cursor: pointer; }
+.bits, .one { position: absolute; inset: 0; } .one { will-change: transform; }   /* crowds, and copies that burst out, see crowd.js */
+.one.other { inset: auto; left: calc(50% - 50px); top: calc(50% - 50px); width: 100px; height: 100px; } .one.other img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.crowded > :is(.fx, .tone) { opacity: 0 !important; } .crowded > :is(.fx, .tone) * { pointer-events: none !important; }
+.grabbing, .grabbing * { cursor: grabbing !important; }
 :is(.word, .each) { display: inline-block; white-space: pre; text-decoration: inherit; }   /* for movements that go letter by letter */
 .lamp { position: absolute; inset: 0; z-index: 100000; pointer-events: none; }
+/* A hole, with another page in it: see hole.js and fall.js. */
+.is-hole .look { overflow: hidden; overflow: clip; background: #14141c; }
+.is-hole .look::after { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.view { position: absolute; inset: 0; transition: transform .7s cubic-bezier(.2, .7, .3, 1); }
+.is-hole a:hover .view { transform: scale(1.05); }
+.is-hole a.go { pointer-events: none; background: none !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }   /* a rule for links is about words, and would show as a square behind a round hole */
+.is-hole a .look { pointer-events: auto; }   /* so a round hole doesn't have corners */
+/* A googly eye: eyes.js moves the pupil. */
+.eye { overflow: hidden; overflow: clip; border: 3px solid #1b1b22; border-radius: 50%; background: #fff; transition: scale .07s; }
+.pupil { position: absolute; left: 50%; top: 50%; border-radius: 50%; background: #111114; }
+.is-eye .look::after { position: absolute; inset: 0; border-radius: inherit; }
+.look.shut { scale: 1 .06 !important; }
+.falling { overflow: auto; }   /* its own, so the body can cut off what sticks out */
+.falling body { overflow: hidden; overflow: clip; }
+.falling .page { overflow: visible; transform-origin: 0 0; pointer-events: none; }
 
 /* The stumble page: the bar on top, the project filling everything below it. */
 body.stumble { padding: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }

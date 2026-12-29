@@ -4,7 +4,8 @@ const kept = new Map(), word = (b, i, n = 4) => String.fromCharCode(...b.subarra
 // Gives back what's in the file, or nothing if it doesn't move.
 export function readMoving(url) { if (!kept.has(url)) kept.set(url, fetch(url).then(r => r.arrayBuffer()).then(b => read(new Uint8Array(b))).catch(() => null)); return kept.get(url); }
 const read = b => word(b, 0, 3) === "GIF" ? readGif(b) : word(b, 0) === "RIFF" && word(b, 8) === "WEBP" ? readWebp(b) : b[0] === 137 && word(b, 1, 3) === "PNG" ? readPng(b) : null;
-export const playMoving = g => g.b ? playGif(g) : playStills(g);
+export const playMoving = g => g.live ? playLiving(g.live) : g.b ? playGif(g) : playStills(g);
+function playLiving(canvas) { let was = -1; return { canvas, step() { const n = canvas.grown?.turns ?? 0, other = n !== was; was = n; return other; } }; }   // a living picture moves by itself, see gene.js
 
 /* ---------- WebP and PNG: every frame gets to be a file of its own, which the browser can read ---------- */
 function readWebp(b) {

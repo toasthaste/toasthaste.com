@@ -5,9 +5,9 @@
 
    Everything is measured in page units along the layer's own sides, from its middle: after it was stretched, before it was turned. */
 
-import { MOVES, usual, wayOf, steered, toward, gooRoom, mousy, spell, ONCE } from "./moves.js?v=7";
-import { snapLayer } from "./snap.js?v=7";
-import { playMoving } from "./gif.js?v=7";
+import { MOVES, usual, wayOf, steered, toward, gooRoom, mousy, spell, ONCE } from "./moves.js?v=8";
+import { snapLayer } from "./snap.js?v=8";
+import { playMoving } from "./gif.js?v=8";
 
 const MOST = 10, AREA = 2.6e6;   // browsers allow about 16 of these canvases on a page, phones only 8
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), D = Math.PI / 180, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -230,7 +230,16 @@ function pretend(g, s, t, dt) { const T = (s.demo - t) / 1000, at = T => [Math.s
 
 /* ---------- all the gooey layers of a page ---------- */
 /* Each part (from live.js) is one movement of one layer: { it, el, f, on, going, p, hit }. force: it shows as strong as it gets, and the rest of that layer's goo waits. That's for push.js in the editor. */
-export function goo({ zoom, wake, less }) {
+/* small: for many little ones next to each other, in the editor. They're all drawn on one canvas that nobody sees, and each gets a copy, so there can be any number of them. */
+let shared = null, sharing = 0;
+function lend(g) { shared ||= makeBoard(); if (!shared || shared.lost) return null; const canvas = document.createElement("canvas"); canvas.className = "goo"; return { canvas, x: canvas.getContext("2d"), textures: new Map(), of: g, copy: true }; }
+function copied(b, g) {
+  const { canvas: c, gl } = shared, w = g.cw, h = g.ch; if (shared.lost) return false; if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); } shared.textures = b.textures; gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!render(shared, g, [0, 0, w, h])) return false; b.x.globalCompositeOperation = "copy"; b.x.drawImage(c, 0, c.height - h, w, h, 0, 0, w, h); return true;
+}
+
+export function goo({ zoom, wake, less, small = false }) {
+  if (small) sharing++;
   const all = new Map(), boards = [], kept = new WeakMap(); let slow = 0, coarse = 1, frames = 0, limit = MOST, turn = 0;
   const eye = new IntersectionObserver(list => { for (const e of list) for (const g of all.values()) if (g.spot === e.target) g.seen = e.isIntersecting; wake(); }, { rootMargin: "120px" });
 
@@ -242,14 +251,14 @@ export function goo({ zoom, wake, less }) {
     } wake();
   }
   function forget(g) { kept.set(g.el, { key: g.key, pic: g.pic, player: g.player }); all.delete(g.el);   // its picture stays, for when goo comes back to it
-    eye.unobserve(g.spot); hide(g); g.marks?.forEach(e => e.remove()); if (g.board) { g.board.canvas.remove(); g.board.of = null; g.board = null; } }
+    eye.unobserve(g.spot); hide(g); g.marks?.forEach(e => e.remove()); if (g.board) { g.board.canvas.remove(); if (g.board.copy) for (const t of g.board.textures.values()) shared?.gl.deleteTexture(t.id); g.board.of = null; g.board = null; } }
   function measure(g) {
     const { it, el } = g, look = el.querySelector(".look"), X = Math.abs(it.sx) || 1, Y = Math.abs(it.sy) || 1, w = look.offsetWidth, h = look.offsetHeight, room = gooRoom(it), z = zoom(), screen = Math.min(devicePixelRatio || 1, 2); if (!w || !h) return;
     const wide = w * X / 2 + room, tall = h * Y / 2 + room, dots = screen * z * coarse * Math.min(1, Math.sqrt(AREA / (4 * wide * tall)) / (screen * z)), cw = Math.max(1, Math.round(2 * wide * dots)), ch = Math.max(1, Math.round(2 * tall * dots)), was = g.size, size = [w, h, X, Y, room, cw, ch].join();
     if (was !== size) { Object.assign(g, { size, w, h, X, Y, room, dots, cw, ch, hx: w * X / 2, hy: h * Y / 2, fx: cw / dots / 2, fy: ch / dots / 2, edge: Math.max(2, room - (g.parts.some(q => q.f.do === "jelly") ? jellyRoom(it) : 0)), net: null, changed: true }); for (const q of g.parts) if (q.goo) q.goo.grid = null; }
     // What it looks like right now. When that changes, there has to be a new picture.
-    const sharp = Math.min(Math.max(screen, 2) * z * Math.max(X, Y), 4096 / Math.max(w, h), Math.sqrt(6e6 / (w * h))), page = document.querySelector("style[data-page]"), c = look.querySelector("canvas"); g.sharp = sharp;
-    g.want = [sharp.toFixed(3), w, h, el.querySelector(":scope > style").textContent, look.outerHTML, c ? c.key + strokesKey(c.strokes) : "", page?.own || ""].join("\n"); if (g.want !== g.key) snap(g);
+    const sharp = Math.min(Math.max(screen, 2) * z * Math.max(X, Y), 4096 / Math.max(w, h), Math.sqrt(6e6 / (w * h))), page = document.querySelector("style[data-page]"), c = look.querySelector("canvas"), html = look.outerHTML.replace(/(<canvas[^>]*?) width="\d+" height="\d+"/, "$1"); g.sharp = sharp;   // how sharp a drawing is, is in its key. A living picture's own canvas gets used
+    g.want = [sharp.toFixed(3), w, h, el.querySelector(":scope > style").textContent, html, c ? c.key + strokesKey(c.strokes || c) : "", page?.own || ""].join("\n"); if (g.want !== g.key) snap(g);
   }
   const strokesKey = s => { if (!s) return ""; if (!seen.has(s)) seen.set(s, ++names); return seen.get(s); }, seen = new WeakMap(); let names = 0;
   async function snap(g) {
@@ -258,6 +267,7 @@ export function goo({ zoom, wake, less }) {
   }
 
   function board(g) {   // one that's free, a new one, or one from a layer that doesn't need it right now
+    if (small) return g.board ||= lend(g);
     if (g.board && !g.board.lost) return g.board; const lost = boards.filter(b => b.lost); if (lost.length && lost.length < boards.length) limit = Math.max(4, boards.length - lost.length);   // when the browser takes away just some of them, there were too many
     for (const b of lost) { b.canvas.remove(); boards.splice(boards.indexOf(b), 1); if (b.of) { hide(b.of); b.of.board = null; } }
     let b = boards.find(b => !b.of); if (!b && boards.length < limit && !goo.never) { b = makeBoard(); if (b) boards.push(b); else if (boards.length) limit = boards.length; else goo.never = true; }
@@ -266,7 +276,7 @@ export function goo({ zoom, wake, less }) {
   function hide(g) { if (g.on) { g.on = false; g.el.classList.remove("gooey"); } }
   function draw(g) {
     const b = board(g); g.waits = !b; if (!b) return hide(g); b.turn = ++turn; const c = b.canvas, { X, Y } = g; if (c.parentNode !== g.spot) g.spot.append(c); if (c.width !== g.cw || c.height !== g.ch) { c.width = g.cw; c.height = g.ch; }
-    const css = `left:${g.w / 2 - g.fx / X}px;top:${g.h / 2 - g.fy / Y}px;width:${2 * g.fx / X}px;height:${2 * g.fy / Y}px`; if (b.css !== css) c.style.cssText = b.css = css; if (!render(b, g)) return hide(g); g.changed = false; if (!g.on) { g.on = true; g.el.classList.add("gooey"); }
+    const css = `left:${g.w / 2 - g.fx / X}px;top:${g.h / 2 - g.fy / Y}px;width:${2 * g.fx / X}px;height:${2 * g.fy / Y}px`; if (b.css !== css) c.style.cssText = b.css = css; if (!(b.copy ? copied(b, g) : render(b, g))) return hide(g); g.changed = false; if (!g.on) { g.on = true; g.el.classList.add("gooey"); }
   }
 
   // Where the mouse is, seen from the layer, however it's moved, turned or tipped at the moment: from where its corners are on screen.
@@ -287,7 +297,7 @@ export function goo({ zoom, wake, less }) {
       if (advance(g, dt, t, M, { edit, held, less: less.matches || hold })) busy = true;
       if (g.player && g.shows) { busy = true; if (g.player.step(t / 1000)) { g.shown = (g.shown || 0) + 1; g.changed = true; } }
       if (!g.shows) hide(g); else if (g.changed || !g.on) draw(g);
-      if (!g.board && boards.length < 4 && !g.shows) { const b = board(g); if (b) program(b, g.parts.map(q => q.f), { gif: !!g.player, clip: !!g.pic.clip, mesh: !!g.net }); }   // gets ready, so the first time doesn't stutter
+      if (!g.board && boards.length < 4 && !g.shows) { const b = board(g); if (b) program(b.copy ? shared : b, g.parts.map(q => q.f), { gif: !!g.player, clip: !!g.pic.clip, mesh: !!g.net }); }   // gets ready, so the first time doesn't stutter
     }
     // When it's too much for this computer: a little less sharp, rather than jerky.
     if (busy && [...all.values()].some(g => g.on)) { frames++; slow = slow * .96 + dt * .04; if (frames > 90 && slow > .03 && coarse > .4) { coarse *= .75; frames = 0; slow = 0; for (const g of all.values()) measure(g); } }
@@ -302,8 +312,16 @@ export function goo({ zoom, wake, less }) {
   function up() {
     for (const g of all.values()) if (g.pressed) { if (g.pressed.far > 6 && g.parts.some(q => mousy(q.f) && q.on === "always")) { const no = e => { e.preventDefault(); e.stopPropagation(); }; addEventListener("click", no, { capture: true, once: true }); setTimeout(() => removeEventListener("click", no, { capture: true }), 60); } g.pressed = null; if (g.net) g.net.grab = null; } wake();   // pulling something isn't clicking it
   }
+  // It's being thrown around, or it ran into something: its edges want to go on the way they went. x, y: how much faster it goes now, in px a second. a: how far it's turned.
+  function jerk(id, x, y, a) {
+    for (const g of all.values()) if (g.it.id === id && g.pic && g.parts.some(q => q.f.do === "jelly" && q.on === "always")) {
+      const net = g.net ||= makeNet(g), t = -g.it.rot * D - a, X = (x * Math.cos(t) - y * Math.sin(t)) * Math.sign(g.it.sx) * .45, Y = (x * Math.sin(t) + y * Math.cos(t)) * Math.sign(g.it.sy) * .45, far = Math.hypot(g.hx, g.hy) || 1; net.awake = true;
+      for (let i = 0; i < net.N; i++) { const w = Math.min(1, Math.hypot(net.x[i], net.y[i]) / far); net.vx[i] = clamp(net.vx[i] - X * w, -900, 900); net.vy[i] = clamp(net.vy[i] - Y * w, -900, 900); }
+    } wake();
+  }
   function moved(mouse) { for (const g of all.values()) if (g.pressed) g.pressed.far = Math.max(g.pressed.far, Math.hypot(mouse.x - g.pressed.x, mouse.y - g.pressed.y)); }
-  function off() { for (const g of [...all.values()]) forget(g); eye.disconnect(); for (const b of boards) b.canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext(); boards.length = 0; }
-  return { refresh, step, down, up, moved, off, gooeys: all, waits: id => [...all.values()].some(g => g.it.id === id && g.waits) };
+  function off() { for (const g of [...all.values()]) forget(g); eye.disconnect(); for (const b of boards) b.canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext(); boards.length = 0; if (small && !--sharing) { shared?.gl.getExtension("WEBGL_lose_context")?.loseContext(); shared = null; } }
+  const ready = el => { const g = all.get(el); return !g || !!g.pic || !!goo.never || !g.busy && g.key === g.want; };   // whether there's a picture of it to bend, or there won't be one
+  return { refresh, step, down, up, moved, jerk, off, ready, gooeys: all, waits: id => [...all.values()].some(g => g.it.id === id && g.waits) };
 }
 const jellyRoom = it => gooRoom({ ...it, fx: it.fx.filter(f => f.do === "jelly") });
